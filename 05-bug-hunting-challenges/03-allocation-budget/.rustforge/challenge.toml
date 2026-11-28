@@ -1,0 +1,12 @@
+id = "bug-hunting/03-allocation-budget"
+title = "Performance lab · Telemetry report allocation budget"
+level = "bug-hunting"
+minutes = 105
+bugs = 2
+prerequisites = ["fundamentals/07-references", "fundamentals/12-collections", "fundamentals/13-strings", "expert/01-memory-pool"]
+concepts = ["Cow", "borrowed payloads", "operation counters", "high-cardinality workloads"]
+objectives = ["Measure lookup work and copied bytes independently while preserving output order and values."]
+
+[starter]
+kind = "tests"
+failures = ["large_cardinality_workload", "retained_payload"]

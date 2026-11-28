@@ -1,0 +1,12 @@
+id = "bug-hunting/04-compiler-errors"
+title = "Compiler lab · Pluggable diagnostics sink"
+level = "bug-hunting"
+minutes = 60
+bugs = 1
+prerequisites = ["fundamentals/14-error-handling", "fundamentals/15-modules", "intermediate/08-simple-database"]
+concepts = ["traits", "generic bounds", "formatting adapters", "error propagation"]
+objectives = ["Explain what operation the formatter asks its generic sink to support."]
+
+[starter]
+kind = "compiler"
+code = "E0599"

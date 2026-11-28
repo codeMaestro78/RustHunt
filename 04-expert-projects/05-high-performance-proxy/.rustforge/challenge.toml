@@ -1,0 +1,12 @@
+id = "expert/05-high-performance-proxy"
+title = "Shared-buffer reverse proxy core"
+level = "expert"
+minutes = 135
+bugs = 2
+prerequisites = ["intermediate/04-http-client", "advanced/01-multithreaded-server", "bug-hunting/03-allocation-budget"]
+concepts = ["segment-aware routes", "transport traits", "Arc-backed zero-copy bodies", "copy verification"]
+objectives = ["Preserve routing specificity while checking that forwarding shares the original allocation."]
+
+[starter]
+kind = "tests"
+failures = ["overlapping_routes", "large_payload_forwarding"]

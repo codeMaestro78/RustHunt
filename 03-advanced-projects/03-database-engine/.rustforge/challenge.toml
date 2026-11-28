@@ -1,0 +1,12 @@
+id = "advanced/03-database-engine"
+title = "MVCC key-value database engine"
+level = "advanced"
+minutes = 120
+bugs = 2
+prerequisites = ["fundamentals/12-collections", "intermediate/08-simple-database"]
+concepts = ["snapshot versions", "optimistic commits", "tombstones", "transaction write sets"]
+objectives = ["Trace visibility and write conflicts through an interleaved transaction history."]
+
+[starter]
+kind = "tests"
+failures = ["concurrent_reader", "stale_settings_update"]

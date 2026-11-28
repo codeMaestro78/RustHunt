@@ -1,0 +1,12 @@
+id = "fundamentals/10-enums"
+title = "Shipment tracking events"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/04-control-flow"]
+concepts = ["enum variants", "state transitions", "exhaustive match"]
+objectives = ["Model legal transitions and catch a state regression using an event sequence."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example"]

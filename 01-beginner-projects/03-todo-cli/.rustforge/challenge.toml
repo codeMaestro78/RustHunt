@@ -1,0 +1,12 @@
+id = "beginner/03-todo-cli"
+title = "Todo list manager"
+level = "beginner"
+minutes = 45
+bugs = 2
+prerequisites = ["fundamentals/06-borrowing", "fundamentals/12-collections", "fundamentals/14-error-handling", "fundamentals/15-modules"]
+concepts = ["file I/O", "record decoding", "identity", "mutable collections"]
+objectives = ["Follow a saved task through loading, editing, and serialization. Explain which invariants must survive reload."]
+
+[starter]
+kind = "tests"
+failures = ["archive_round_trip", "new_record_after_import"]

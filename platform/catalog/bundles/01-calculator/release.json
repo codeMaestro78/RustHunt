@@ -1,0 +1,23 @@
+{
+  "id": "beginner/01-calculator",
+  "version": "c58551bcf22e494ca08f8627136fe3dfab80d55f3e6ea83f4dbaaf3217bd89b3",
+  "package": "rf-calculator",
+  "toolchain": "1.89.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "editable": [
+    "src/main.rs",
+    "src/lib.rs",
+    "src/arithmetic.rs",
+    "src/expression.rs"
+  ],
+  "runArguments": [
+    "30 - 12"
+  ],
+  "starter": {
+    "kind": "tests",
+    "failures": [
+      "invoice_adjustment",
+      "arithmetic_limits"
+    ]
+  }
+}

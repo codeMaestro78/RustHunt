@@ -1,0 +1,12 @@
+id = "beginner/06-file-reader"
+title = "Dispatch file excerpt reader"
+level = "beginner"
+minutes = 40
+bugs = 2
+prerequisites = ["fundamentals/04-control-flow", "fundamentals/13-strings", "fundamentals/14-error-handling"]
+concepts = ["buffered file reads", "iterators of Result", "one-based indexing"]
+objectives = ["Follow line numbering and input errors from a reader through the CLI."]
+
+[starter]
+kind = "tests"
+failures = ["requested_excerpt", "damaged_input"]

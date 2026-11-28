@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+    "tools/rustforge-cli",
+    "tools/test-runner",
+    "00-rust-fundamentals/*",
+    "01-beginner-projects/*",
+    "02-intermediate-projects/*",
+    "03-advanced-projects/*",
+    "04-expert-projects/*",
+    "05-bug-hunting-challenges/*",
+]
+default-members = ["tools/rustforge-cli", "tools/test-runner"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.89"
+version = "0.1.0"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "0.8.23"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "sync"] }

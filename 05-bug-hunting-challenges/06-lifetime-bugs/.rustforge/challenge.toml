@@ -1,0 +1,12 @@
+id = "bug-hunting/06-lifetime-bugs"
+title = "Lifetime lab · Borrowed metadata lookup"
+level = "bug-hunting"
+minutes = 70
+bugs = 1
+prerequisites = ["fundamentals/07-references", "fundamentals/08-slices", "intermediate/06-log-analyzer"]
+concepts = ["lifetime elision", "borrow provenance", "borrowed return values", "scope tests"]
+objectives = ["Describe which input owns the returned field and show that the lookup key can expire first."]
+
+[starter]
+kind = "compiler"
+code = "E0106"

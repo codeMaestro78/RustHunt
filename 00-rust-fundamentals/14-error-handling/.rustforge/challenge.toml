@@ -1,0 +1,12 @@
+id = "fundamentals/14-error-handling"
+title = "Service port configuration"
+level = "fundamentals"
+minutes = 25
+bugs = 2
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/10-enums"]
+concepts = ["Option", "Result", "parse errors", "validation"]
+objectives = ["Distinguish missing, malformed, and invalid values at a configuration boundary."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example", "boundary_case"]

@@ -1,0 +1,12 @@
+id = "advanced/01-multithreaded-server"
+title = "Multithreaded loopback HTTP server"
+level = "advanced"
+minutes = 105
+bugs = 2
+prerequisites = ["fundamentals/14-error-handling", "intermediate/04-http-client", "advanced/06-message-broker"]
+concepts = ["worker threads", "bounded dispatch", "joining workers", "HTTP response metadata"]
+objectives = ["Trace request data and aggregate worker reports at a clean shutdown."]
+
+[starter]
+kind = "tests"
+failures = ["monitoring_probe", "parallel_batch_report"]

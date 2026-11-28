@@ -1,0 +1,416 @@
+"use client";
+
+import { memo, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Markdown from "react-markdown";
+import { useSessionStatus } from "@/features/auth/session";
+import type { Preview, Sample, WorkspaceFile } from "@/lib/catalog";
+import CodeEditor, { type SourceJump } from "./code-editor";
+import StarterDiff from "./starter-diff";
+import { useDraft } from "./use-draft";
+import { api, draftPrefix, useAccountDraft, type AccountWorkspace } from "./account-draft";
+import type { Draft } from "./use-draft";
+import styles from "./workspace.module.css";
+
+type Panel = "Brief" | "Code" | "Output" | "Journal";
+type ConsoleTab = "Problems" | "Output" | "Tests";
+type Action = Sample["action"];
+const actions = { check: "Check", run: "Run", test: "Test" } satisfies Record<Action, string>;
+const panelNames: Panel[] = ["Brief", "Code", "Output", "Journal"];
+const consoleTabs: ConsoleTab[] = ["Problems", "Output", "Tests"];
+const learnerTestPath = /^tests\/learner_[a-z][a-z0-9_]{0,39}\.rs$/;
+
+const Readme = memo(function Readme({ content }: { content: string }) {
+  return (
+    <div className={styles.markdown}>
+      <Markdown components={{
+        a: ({ href, children }) => href?.startsWith("https://")
+          ? <a href={href} rel="noreferrer">{children}</a>
+          : <span>{children}</span>,
+      }}>{content.replace(/^# [^\n]+\n+/, "")}</Markdown>
+    </div>
+  );
+});
+
+function resultLabel(status: string) {
+  return ({
+    passed: "Passed",
+    compile_error: "Compiler error",
+    test_failure: "Tests failed",
+    runtime_error: "Runtime error",
+  } as Record<string, string>)[status] ?? status.replaceAll("_", " ");
+}
+
+export default function Workspace({ preview, account }: { preview: Preview; account?: AccountWorkspace }) {
+  return account ? <AccountEditor preview={preview} account={account} /> : <PreviewEditor preview={preview} />;
+}
+
+function PreviewEditor({ preview }: { preview: Preview }) {
+  const local = useDraft(preview.challenge.id, preview.version);
+  const session = useSessionStatus();
+  const latest = useRef(local.draft);
+  const router = useRouter();
+  useEffect(() => { latest.current = local.draft; }, [local.draft]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [createdId, setCreatedId] = useState("");
+  async function create() {
+    setBusy(true); setMessage("");
+    try {
+      const { workspace } = await api("/api/workspaces", "POST", { challengeId: preview.challenge.id, version: preview.version });
+      setCreatedId(workspace.id);
+      localStorage.setItem(draftPrefix(workspace.id) + crypto.randomUUID(), JSON.stringify({ draft: latest.current, head: workspace.head, version: preview.version }));
+      router.push(`/saved/${workspace.id}`);
+    } catch (error) {
+      setMessage((error as { status?: number }).status === 401 ? "Sign in before creating an account workspace." : `${error instanceof Error ? error.message : "Network error."} Your preview draft remains here; export it as a backup.`);
+      setBusy(false);
+    }
+  }
+  return <WorkspaceEditor preview={preview} {...local} update={(apply) => {
+    local.update((previous) => { const next = apply(previous); latest.current = next; return next; });
+  }} persistence={<div className={styles.persistence}>
+    <button className={styles.utility} disabled={busy} onClick={create}>{busy ? "Creating…" : "Create account workspace"}</button>
+    {session === "signed-out" && <Link href="/sign-in">Sign in</Link>}
+    {session === "unavailable" && <span>Sign-in status unavailable.</span>}
+    <p>Creating a workspace keeps this browser draft as a separate recovery copy. Save the workspace to sync your files, journal, and hints to your account.</p>
+    {local.recoveries.length > 0 && <details><summary>Recover a preview draft ({local.recoveries.length})</summary>
+      <p>These browser-only copies are preserved when another tab or session edits the preview. Export before switching if needed.</p>
+      {local.recoveries.map((key, index) => <button key={key} disabled={!local.saved} className={styles.utility} onClick={() => local.recover(key)}>Recover preview draft {index + 1}</button>)}
+    </details>}
+    {message && <p role="alert">{message}</p>}
+    {createdId && !busy && <p>Workspace created, but the local copy could not be transferred. <Link href={`/saved/${createdId}`}>Open the empty account workspace</Link> after exporting your preview draft.</p>}
+  </div>} />;
+}
+
+function AccountEditor({ preview, account }: { preview: Preview; account: AccountWorkspace }) {
+  const local = useAccountDraft(account);
+  return <WorkspaceEditor preview={preview} {...local} persistence={<div className={styles.persistence}>
+    <div className={styles.persistenceActions}>
+      <button className={styles.primary} disabled={local.busy || !local.dirty || Boolean(local.conflict)} onClick={local.save}>{local.busy ? "Saving…" : "Save workspace to account"}</button>
+      <span>{local.dirty ? "Workspace has unsynced changes" : "Workspace matches the loaded account revision"}</span>
+      <Link href="/progress">My workspaces</Link>
+    </div>
+    <p>Find this workspace under My workspaces. Saving syncs files, journal notes, and revealed hints. Local drafts may be visible to others using this browser.</p>
+    {local.initial.length > 0 && <details><summary>Recover a local draft ({local.initial.length})</summary>
+      <p>Recovery copies are kept separately and are never deleted automatically. Export your current work before switching drafts.</p>
+      {local.initial.map((item, index) => <button key={item.key} disabled={!local.saved || local.busy} className={styles.utility} onClick={() => local.recover(item.value)}>Recover draft {index + 1} {item.value.head === account.head ? "(current revision)" : "(older revision)"}</button>)}
+    </details>}
+    {local.conflict && <div>
+      <p role="alert">The account revision changed. Your draft is intact. Compare the latest files and notes below, merge them into your draft, then acknowledge the merge before saving. Saving replaces the complete account workspace.</p>
+      <details><summary>View latest account workspace</summary><pre className={styles.remoteFiles}>{JSON.stringify({ files: local.conflict.files, journal: local.conflict.journal, hintsRevealed: local.conflict.hintsRevealed }, null, 2)}</pre></details>
+      <button className={styles.utility} onClick={local.merged}>I have merged the latest workspace into my draft</button>
+    </div>}
+    {local.message && <p role="status">{local.message}</p>}
+  </div>} />;
+}
+
+function WorkspaceEditor({ preview, draft, update, saved, persistence }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode }) {
+  const { challenge } = preview;
+  useEffect(() => {
+    if (saved) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saved]);
+  const files = [
+    ...preview.files,
+    ...Object.keys(draft.files)
+      .filter((path) => learnerTestPath.test(path) && !preview.files.some((file) => file.path === path))
+      .sort()
+      .map((path) => ({ path, content: "", editable: true })),
+  ];
+  const first = files.find((file) => file.path === "src/lib.rs")
+    ?? files.find((file) => file.editable)
+    ?? files[0];
+  const [filePath, setFilePath] = useState(first.path);
+  const [sample, setSample] = useState<Sample | null>(null);
+  const [original, setOriginal] = useState(false);
+  const [panel, setPanel] = useState<Panel>("Code");
+  const [consoleTab, setConsoleTab] = useState<ConsoleTab>("Problems");
+  const [briefTab, setBriefTab] = useState<"Brief" | "Hints">("Brief");
+  const [jump, setJump] = useState<SourceJump | null>(null);
+  const [sideWidth, setSideWidth] = useState(266);
+  const [outputHeight, setOutputHeight] = useState(234);
+  const [showBrief, setShowBrief] = useState(true);
+  const [addingTest, setAddingTest] = useState(false);
+  const [testName, setTestName] = useState("");
+  const [testError, setTestError] = useState("");
+  const hintCount = Math.min(draft.hintsRevealed, preview.hints.length);
+  const hasRecordings = Boolean(preview.sample || Object.keys(preview.samples ?? {}).length);
+
+  const file = files.find((entry) => entry.path === filePath) ?? first;
+  const changed = files.some((entry) =>
+    entry.editable && Object.hasOwn(draft.files, entry.path)
+      && (learnerTestPath.test(entry.path) || draft.files[entry.path] !== entry.content));
+  const text = !original && file.editable ? draft.files[file.path] ?? file.content : file.content;
+  const diagnosticCount = sample?.diagnostics.length ?? 0;
+
+  function openFile(entry: WorkspaceFile) {
+    setFilePath(entry.path);
+    setOriginal(false);
+    setJump(null);
+  }
+
+  function addTest() {
+    const path = `tests/learner_${testName}.rs`;
+    if (!learnerTestPath.test(path)) {
+      setTestError("Use lowercase letters, numbers, or underscores, starting with a letter.");
+      return;
+    }
+    if (files.some((entry) => entry.path === path)) {
+      setTestError("A test with this name already exists.");
+      return;
+    }
+    if (files.filter((entry) => learnerTestPath.test(entry.path)).length >= 16) {
+      setTestError("A workspace can contain at most 16 regression tests.");
+      return;
+    }
+    update((previous) => ({ ...previous, files: { ...previous.files, [path]: "" } }));
+    setFilePath(path);
+    setOriginal(false);
+    setJump(null);
+    setPanel("Code");
+    setAddingTest(false);
+    setTestName("");
+    setTestError("");
+  }
+
+  function showSample(action: Action) {
+    const captured = preview.samples?.[action] ?? (preview.sample?.action === action ? preview.sample : null);
+    if (!captured) return;
+    setSample(captured);
+    setConsoleTab(captured.diagnostics.length ? "Problems" : captured.tests.length ? "Tests" : "Output");
+    setPanel("Output");
+  }
+
+  function openDiagnostic(diagnostic: Sample["diagnostics"][number]) {
+    const entry = files.find(({ path }) => path === diagnostic.path);
+    if (!entry) return;
+    setFilePath(entry.path);
+    setOriginal(true);
+    setJump({ ...diagnostic });
+    setPanel("Code");
+  }
+
+  function exportDraft() {
+    const contents = JSON.stringify({
+      challenge: challenge.id,
+      version: preview.version,
+      files: Object.fromEntries(files.filter((entry) => entry.editable).map((entry) => [
+        entry.path, draft.files[entry.path] ?? entry.content,
+      ])),
+      journal: draft.journal,
+      hintsRevealed: hintCount,
+    }, null, 2);
+    const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `rustforge-${challenge.id.split("/").at(-1)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <main id="main" className={styles.workspace} tabIndex={-1}>
+      <header className={styles.top}>
+        <div>
+          <Link href={`/challenges/${challenge.id}`} className={styles.back}>← Challenge brief</Link>
+          <h1>{challenge.title}</h1>
+        </div>
+        <div className={styles.controls}>
+          <span className={styles.save} role="status">
+            <span aria-hidden="true" className={saved ? styles.savedDot : styles.unsavedDot} />
+            {saved ? changed || draft.journal || hintCount ? "Draft saved in this browser" : "Starter open" : "Draft in memory only"}
+          </span>
+          <button type="button" className={styles.utility} onClick={exportDraft}>Export</button>
+        </div>
+      </header>
+      {persistence}
+      <div className={styles.runBar}>
+        <p>{hasRecordings
+          ? <><strong>Starter recordings.</strong> Captured results use the original starter; your edits and regression tests are not run.</>
+          : <><strong>Browser execution unavailable.</strong> Edit and save locally; no starter results have been recorded for this challenge.</>}</p>
+        <div className={styles.runActions} aria-label="Starter recordings">
+          {(Object.keys(actions) as Action[]).map((action) => (
+            <button key={action} type="button"
+              disabled={!preview.samples?.[action] && preview.sample?.action !== action}
+              className={action === preview.sample?.action ? styles.primary : styles.utility}
+              onClick={() => showSample(action)}
+            >{actions[action]} starter</button>
+          ))}
+        </div>
+      </div>
+      <nav className={styles.mobileNav} aria-label="Workspace panels">
+        {panelNames.map((name) => (
+          <button key={name} type="button" aria-pressed={panel === name} onClick={() => setPanel(name)}>{name}</button>
+        ))}
+      </nav>
+      <div className={styles.bench} data-brief={showBrief}
+        style={{ "--brief-width": `${sideWidth}px`, "--output-height": `${outputHeight}px` } as React.CSSProperties}>
+        <aside className={styles.brief} data-visible={panel === "Brief" || panel === "Journal"} data-journal={panel === "Journal"}>
+          <nav className={styles.briefNav} aria-label="Challenge information">
+            {(["Brief", "Hints", "Journal"] as const).map((name) => (
+              <button key={name} type="button"
+                aria-pressed={panel === "Journal" ? name === "Journal" : briefTab === name}
+                onClick={() => {
+                  if (name === "Journal") setPanel("Journal");
+                  else { setBriefTab(name); setPanel("Brief"); }
+                }}>{name}</button>
+            ))}
+          </nav>
+          <div className={styles.briefBody} role="region" aria-label="Challenge information" tabIndex={0}>
+            {panel === "Journal" ? (
+              <div className={styles.journal}>
+                <h2>Investigation journal</h2>
+                <p>Record the command or input that reproduced the problem and the result after your fix. Consider:</p>
+                <ol className={styles.journalPrompts}>
+                  <li>Observed problem: what happened?</li>
+                  <li>Expected behavior: what should have happened?</li>
+                  <li>Root cause: why did the code fail?</li>
+                  <li>Rust concept: what did you misunderstand?</li>
+                  <li>Fix: what did you change?</li>
+                  <li>Prevention: how could you avoid this bug?</li>
+                  <li>Lessons learned: what did you learn?</li>
+                </ol>
+                <textarea aria-label="Investigation notes" value={draft.journal}
+                  onChange={(event) => {
+                    const journal = event.currentTarget.value;
+                    update((previous) => ({ ...previous, journal }));
+                  }} placeholder="What did you observe?" />
+                <StarterDiff files={files} edits={draft.files} />
+              </div>
+            ) : briefTab === "Brief" ? <Readme content={challenge.brief} /> : (
+              <div>
+                <h2>Hints</h2>
+                {hintCount === 0 && <p>Reveal one hint at a time as you investigate.</p>}
+                {preview.hints.slice(0, hintCount).map((hint, index) => (
+                  <section key={index} className={styles.hint}><h3>Hint {index + 1}</h3><Readme content={hint} /></section>
+                ))}
+                {hintCount < preview.hints.length && (
+                  <button type="button" className={styles.utility} onClick={() =>
+                    update((previous) => ({ ...previous, hintsRevealed: Math.min(previous.hintsRevealed + 1, preview.hints.length) }))
+                  }>Reveal hint {hintCount + 1}</button>
+                )}
+              </div>
+            )}
+          </div>
+        </aside>
+        {showBrief && <div className={styles.verticalSplit}>
+          <input type="range" aria-label="Brief width" min="220" max="360" value={sideWidth}
+            onChange={(event) => setSideWidth(event.target.valueAsNumber)} />
+        </div>}
+        <section className={styles.source} aria-label="Code workspace" data-visible={panel === "Code"}>
+          <aside className={styles.files}>
+            <div className={styles.filesHeading}>Files</div>
+            {files.map((entry) => (
+              <button key={entry.path} type="button" className={styles.file}
+                aria-pressed={entry.path === file.path} onClick={() => openFile(entry)}
+                title={entry.editable ? entry.path : `${entry.path} (read-only)`}>
+                <span aria-hidden="true" className={styles.fileGlyph}>{entry.path.endsWith(".rs") ? "rs" : "≡"}</span>
+                <span>{entry.path}</span>
+                {!entry.editable && <span className={styles.lock} aria-label="Read-only">⌑</span>}
+              </button>
+            ))}
+          </aside>
+          <div className={styles.editColumn}>
+            <div className={styles.editorTitle}>
+              <button type="button" className={styles.briefToggle} aria-expanded={showBrief}
+                onClick={() => setShowBrief(!showBrief)}>{showBrief ? "Hide brief" : "Show brief"}</button>
+              <label className={styles.filePicker}><span className={styles.srOnly}>Source file</span>
+                <select value={file.path} onChange={(event) => {
+                  const entry = files.find((candidate) => candidate.path === event.target.value);
+                  if (entry) openFile(entry);
+                }}>
+                  {files.map((entry) => <option key={entry.path} value={entry.path}>{entry.path}{entry.editable ? "" : " (read-only)"}</option>)}
+                </select>
+              </label>
+              <button id="editor-exit" type="button" className={styles.sourcePath}
+                onClick={() => document.querySelector<HTMLElement>("[aria-label='Source editor, " + file.path + "']")?.focus()}>
+                {file.path}
+              </button>
+              <span className={styles.readState}>{original ? "Starter revision" : !file.editable ? "Read-only" : "Editable"}</span>
+              <button type="button" className={styles.addTest} aria-expanded={addingTest}
+                onClick={() => { setAddingTest(!addingTest); setTestError(""); }}>Add regression test</button>
+              {original && <button type="button" className={styles.returnButton} onClick={() => {
+                setOriginal(false); setJump(null);
+              }}>Open current file</button>}
+              {addingTest && <form className={styles.testForm} onSubmit={(event) => { event.preventDefault(); addTest(); }}>
+                <label htmlFor="learner-test-name">Test file name</label>
+                <span>tests/learner_</span>
+                <input id="learner-test-name" value={testName} maxLength={40}
+                  aria-describedby={testError ? "learner-test-error" : "learner-test-help"}
+                  aria-invalid={Boolean(testError)} onChange={(event) => setTestName(event.currentTarget.value)} />
+                <span>.rs</span>
+                <button type="submit">Create</button>
+                <small id="learner-test-help">Start with a lowercase letter; use lowercase letters, numbers, and underscores.</small>
+                {testError && <span id="learner-test-error" role="alert">{testError}</span>}
+              </form>}
+            </div>
+            <CodeEditor path={file.path} modelKey={`${file.path}:${original ? "starter" : "draft"}`}
+              text={text} readOnly={original || !file.editable} jump={jump}
+              onChange={(value) => {
+                if (!file.editable || original) return;
+                update((previous) => ({ ...previous, files: { ...previous.files, [file.path]: value } }));
+              }} />
+            <footer className={styles.editorFoot}><span>Rust · UTF-8</span><span>Escape leaves the desktop editor</span></footer>
+          </div>
+        </section>
+        <section className={styles.console} aria-label="Run results" data-visible={panel === "Output"}>
+          <div className={styles.horizontalSplit}>
+            <input type="range" aria-label="Output panel height" min="180" max="420" value={outputHeight}
+              onChange={(event) => setOutputHeight(event.target.valueAsNumber)} />
+          </div>
+          <header className={styles.consoleHeader}>
+            <nav aria-label="Run result views">
+              {consoleTabs.map((name) => (
+                <button key={name} type="button" aria-pressed={consoleTab === name}
+                  onClick={() => setConsoleTab(name)}
+                >{name}{name === "Problems" && diagnosticCount > 0 ? ` (${diagnosticCount})` : ""}</button>
+              ))}
+            </nav>
+            <span role="status" className={styles.outcome}>
+              {sample ? `${actions[sample.action]} starter · ${resultLabel(sample.status)}` : "No recording open"}
+            </span>
+          </header>
+          <div className={styles.consoleBody}>
+            {!sample ? <div className={styles.empty}>
+              <strong>{hasRecordings ? "Inspect the starter’s behavior." : "No recorded results."}</strong>
+              <p>{preview.sample ? `Choose ${actions[preview.sample.action]} starter to open the recorded Cargo output.` : "Browser execution is not available for this challenge yet."}</p>
+            </div> : consoleTab === "Problems" ? (
+              sample.diagnostics.length ? <>
+                <ul className={styles.problems}>
+                  {sample.diagnostics.map((diagnostic, index) => (
+                    <li key={index}>
+                      <button type="button" onClick={() => openDiagnostic(diagnostic)}>
+                        <span className={styles.diagnosticCode}>{diagnostic.code ?? "Diagnostic"}</span>
+                        <span>{diagnostic.message}</span>
+                        <code>{diagnostic.path}:{diagnostic.line}:{diagnostic.column}</code>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {sample.output && <>
+                  <h3 className={styles.outputHeading}>Recorded compiler output</h3>
+                  <pre className={styles.output} tabIndex={0}>{sample.output}</pre>
+                </>}
+              </> : <p>No compiler diagnostics in this recording.</p>
+            ) : consoleTab === "Tests" ? (
+              sample.tests.length ? <>
+                <ul className={styles.tests}>
+                  {sample.tests.map((test, index) => (
+                    <li key={index}><code>{test.name}</code><span data-result={test.status}>{resultLabel(test.status)}</span></li>
+                  ))}
+                </ul>
+                {sample.status === "test_failure" && sample.output && <>
+                  <h3 className={styles.outputHeading}>Recorded failure details</h3>
+                  <pre className={styles.output} tabIndex={0}>{sample.output.slice(Math.max(0, sample.output.indexOf("\nfailures:\n")))}</pre>
+                </>}
+              </> : <p>No test case results in this recording.</p>
+            ) : <pre className={styles.output} tabIndex={0}>{sample.output || "Cargo did not produce output."}</pre>}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

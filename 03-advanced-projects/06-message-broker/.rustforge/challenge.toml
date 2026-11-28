@@ -1,0 +1,12 @@
+id = "advanced/06-message-broker"
+title = "Bounded topic message broker"
+level = "advanced"
+minutes = 90
+bugs = 2
+prerequisites = ["fundamentals/06-borrowing", "fundamentals/12-collections", "advanced/02-async-job-queue"]
+concepts = ["Arc", "Mutex", "bounded sync channels", "fan-out", "nonblocking backpressure"]
+objectives = ["Trace both delivery results and subscriber membership with multiple publishers and a slow consumer."]
+
+[starter]
+kind = "tests"
+failures = ["two_topic_observers", "subscriber_recovers_after_burst"]
