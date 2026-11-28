@@ -119,6 +119,14 @@ pub const WORKSPACES: &[(&str, &[&str])] = &[
         "advanced/08-rate-limiting-service",
         &["src/limiter.rs", "src/window.rs"],
     ),
+    (
+        "advanced/09-event-projection",
+        &["src/model.rs", "src/projection.rs", "fixtures/events.txt"],
+    ),
+    (
+        "advanced/10-lease-registry",
+        &["src/clock.rs", "src/registry.rs", "fixtures/timeline.txt"],
+    ),
     ("expert/01-memory-pool", &["src/pool.rs", "src/slot.rs"]),
     (
         "expert/02-custom-allocator",

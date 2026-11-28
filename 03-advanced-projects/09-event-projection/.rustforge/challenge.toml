@@ -1,0 +1,12 @@
+id = "advanced/09-event-projection"
+title = "Recoverable event projection"
+level = "advanced"
+minutes = 150
+bugs = 3
+prerequisites = ["intermediate/08-simple-database", "advanced/04-distributed-cache"]
+concepts = ["atomic batches", "idempotency", "ordered streams", "Arc and Mutex", "error propagation"]
+objectives = ["Reproduce retry and recovery failures using deterministic event batches.", "Preserve projection and checkpoint invariants across rejected batches and concurrent clients."]
+
+[starter]
+kind = "tests"
+failures = ["replayed_delivery", "interrupted_batch", "out_of_order_delivery"]

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import catalog from "../src/generated/catalog.json";
 
 const warehouse = "/workspaces/fundamentals/01-variables-and-mutability";
 const calculator = "/workspaces/beginner/01-calculator";
@@ -47,7 +48,7 @@ test("landing exposes the real sample diagnostic and keyboard source navigation"
 test("catalog preserves filters in the URL and opens the matching challenge", async ({ page }) => {
   await page.goto("/challenges");
   const index = page.getByRole("list", { name: "Challenges" });
-  await expect(index.getByRole("listitem")).toHaveCount(52);
+  await expect(index.getByRole("listitem")).toHaveCount(catalog.challenges.length);
 
   await page.getByRole("searchbox", { name: "Search" }).fill("calculator");
   await page.getByRole("combobox", { name: "Level" }).selectOption("beginner");
@@ -103,6 +104,7 @@ test("multi-file challenges preserve edits and protect fixtures", async ({ page 
   await files.selectOption("fixtures/config.json");
   await expect(page.getByRole("textbox", { name: "Source editor, fixtures/config.json" })).not.toBeEditable();
   await page.reload();
+  await expect(page.getByRole("textbox", { name: "Source editor, src/lib.rs" })).toBeVisible();
   await files.selectOption("src/parser.rs");
   await expect(editor).toHaveValue(draft);
 });
@@ -290,4 +292,40 @@ test.describe("touch workspace", () => {
     await expect(editor).toBeEditable();
     await expect(editor).toHaveValue(draft);
   });
+});
+
+test("sign-in is usable on desktop and mobile with reduced motion", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const viewport of [desktop, mobile]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/sign-in");
+    await expect(page.getByRole("heading", { name: "Sign in to Rust Hunt" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath(`sign-in-${viewport.width}.png`), animations: "disabled", fullPage: true });
+  }
+});
+
+test("learning paths link to real catalog filters and starter challenges", async ({ page }) => {
+  await page.setViewportSize(mobile);
+  await page.goto("/learn");
+  await expect(page.getByRole("heading", { name: "Build your debugging practice." })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expect(page.getByText("Challenge completion is not tracked yet.", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Explore advanced" }).click();
+  await expect(page).toHaveURL(/level=advanced/);
+  await expect(page.getByRole("combobox", { name: "Level" })).toHaveValue("advanced");
+});
+
+test("new advanced investigations expose their reviewed multi-file workspaces", async ({ page }) => {
+  await page.setViewportSize(mobile);
+  for (const slug of ["09-event-projection", "10-lease-registry"]) {
+    await page.goto(`/challenges/advanced/${slug}`);
+    await page.getByRole("link", { name: "Open workspace" }).click();
+    await expect(page.getByRole("combobox", { name: "Source file" })).toBeVisible();
+    const options = page.getByRole("combobox", { name: "Source file" }).locator("option");
+    expect(await options.count()).toBeGreaterThan(3);
+    await expectNoHorizontalOverflow(page);
+  }
 });

@@ -938,6 +938,58 @@
       "brief": "# Concurrent fixed-window rate limiter\n\nA preview service limits admissions per client. Request setup can overlap between threads.\n\n## Expected behavior\n\nAn admission consumes one unit of the active client window. Preflight can be dropped without spending quota. Commit checks and consumes quota against the current window as one operation, even when several callers prepared together. A new window opens when elapsed ticks reach the configured duration.\n\n## Run and test\n\nFrom this directory:\n\n```sh\ncargo run\ncargo test\n```\n\nThe starter builds and some behavior tests fail. Record the initial run and\nyour investigation in the [debugging journal](DEBUGGING_JOURNAL.md).\n\n## Learning objectives\n\n- Difficulty — Advanced\n- Estimated time — 105 minutes\n- Intentional defects — 2\n- Prerequisites — `fundamentals/09-structs`, `fundamentals/12-collections`, `intermediate/05-in-memory-cache`\n- Concepts — Mutex, read-modify-write, borrowed pending requests, barrier synchronization\n- Debugging objective — Construct a schedule in which two callers observe one remaining admission before either commits.\n\n## Known limitations\n\nThe caller supplies nondecreasing preflight ticks per client. Preparing a request advances the window when due. Finishing a pending request uses the active window at finish time. There is no background pruning or network service.\n"
     },
     {
+      "id": "advanced/09-event-projection",
+      "title": "Recoverable event projection",
+      "level": "advanced",
+      "minutes": 150,
+      "concepts": [
+        "atomic batches",
+        "idempotency",
+        "ordered streams",
+        "Arc and Mutex",
+        "error propagation"
+      ],
+      "objectives": [
+        "Reproduce retry and recovery failures using deterministic event batches.",
+        "Preserve projection and checkpoint invariants across rejected batches and concurrent clients."
+      ],
+      "prerequisites": [
+        "intermediate/08-simple-database",
+        "advanced/04-distributed-cache"
+      ],
+      "kind": "tests",
+      "available": false,
+      "workspaceAvailable": true,
+      "executionAvailable": false,
+      "brief": "# Recoverable event projection\n\nA service projects partitioned inventory events into account balances and stores checkpoints so consumers can recover from interrupted delivery. Multiple clients share a projection. Investigate its behavior across retries and failed batches.\n\n## Expected behavior\n\nEach partition starts at sequence 1 and has a separate checkpoint. New events must be contiguous for their partition; an already checkpointed event is ignored. A gap returns `SequenceGap` with the expected and actual sequences. Each accepted delta uses checked signed arithmetic. An overflow returns `ArithmeticOverflow`. A batch succeeds as one atomic state change, or leaves both balances and checkpoints unchanged. Clones of the projection share one synchronized state; snapshots represent a consistent point in time. Events within a batch are ordered as supplied.\n\n## Run and test\n\nFrom this directory run `cargo run`, `cargo check`, and `cargo test`. Inspect the integration tests and use the debugging journal for observations, root causes, and regression coverage. Run `cargo clippy` and `cargo fmt --check` when reviewing your changes.\n\n## Learning objectives\n\n- Difficulty: advanced; estimated time: 150 minutes; intentional defects: 3.\n- Prerequisites: simple database, replica and quorum behavior, ownership and borrowing, and `Result`.\n- Concepts: shared state, mutex ownership, ordered event streams, atomic updates, arithmetic failures, and idempotent delivery.\n- Skills acquired: reason about invariants across partial failure, design reproducible edge cases, and review transaction boundaries.\n- Debugging objectives: reconstruct state transitions before and after retries, gaps, and interrupted batches; add regression tests for your fixes.\n\n## Known limitations\n\nThis is an in-memory simulator, not a durable event store. It models one process and assumes event sequences do not wrap. There is no network, persistence, schema migration, or production money-handling behavior. The fixture is a human-readable sample rather than an input format.\n"
+    },
+    {
+      "id": "advanced/10-lease-registry",
+      "title": "Fenced worker lease registry",
+      "level": "advanced",
+      "minutes": 150,
+      "concepts": [
+        "trait-based clocks",
+        "lease expiry",
+        "fencing tokens",
+        "shared state",
+        "checked arithmetic"
+      ],
+      "objectives": [
+        "Prove lease boundaries and stale-owner handling with a controlled clock.",
+        "Test fencing and resource limits without timing-dependent sleeps."
+      ],
+      "prerequisites": [
+        "advanced/02-async-job-queue",
+        "advanced/09-event-projection"
+      ],
+      "kind": "tests",
+      "available": false,
+      "workspaceAvailable": true,
+      "executionAvailable": false,
+      "brief": "# Fenced worker lease registry\n\nA coordinator assigns exclusive, short-lived resource leases to workers. Each lease has a fencing token that distinguishes it from previous owners. Investigate the coordinator with a controlled clock and reproduce boundary, retry, and handoff scenarios.\n\n## Expected behavior\n\n`acquire` returns a unique increasing token and a deadline of current time plus a nonzero duration. A lease is active while `now < deadline`; a new owner may acquire the resource at the deadline. If the deadline cannot be represented, return `DeadlineOverflow` and leave state unchanged. `release` succeeds only for the most recently assigned token still stored for the resource, including an expired lease that has not yet been replaced; otherwise it returns `Stale` and leaves the current owner unchanged. `current` returns only an unexpired lease. Clones share synchronized state. Time readings used by a call are consistent within that call. Tests assume tokens do not overflow and the manual clock moves forward.\n\n## Run and test\n\nUse `cargo run`, `cargo check`, and `cargo test` in this directory. Record the initial symptoms and your reasoning in the debugging journal. Add regression tests and review with `cargo clippy` and `cargo fmt --check`.\n\n## Learning objectives\n\n- Difficulty: advanced; expected time: 150 minutes; intentional defects: 3.\n- Prerequisites: async queues, shared ownership, ordered event projection, `Result`.\n- New concepts: clock injection through a trait, fencing, lease boundaries, checked deadlines.\n- Skills: deterministic testing of expiry and handoff, preventing stale ownership changes, reasoning under shared state.\n- Debugging objectives: examine exact boundary behavior, reproduce a delayed owner, and compare state before and after a failed acquisition.\n\n## Known limitations\n\nThe registry is in memory and does not coordinate across processes. Tokens are not persisted across restarts. The caller must enforce fencing tokens at the protected resource; this sample does not implement such a resource. The clock represents logical ticks rather than wall time.\n"
+    },
+    {
       "id": "expert/01-memory-pool",
       "title": "Generational memory pool",
       "level": "expert",
@@ -1264,7 +1316,7 @@
   ],
   "previews": {
     "advanced/01-multithreaded-server": {
-      "version": "26f374280b943fd20e0d31a175364e09b81b0b3385adce68d8d9ae925eae45b8",
+      "version": "04ac6fcb0aa23deafb9490b8aa127506558080430866ecd314e5e1c3a7943908",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1306,7 +1358,7 @@
       ]
     },
     "advanced/02-async-job-queue": {
-      "version": "e0d8ddfd4c4f5b74b81a2f3062917a46b96eed095833dadae89434045b821799",
+      "version": "8118ed8a65f47d3bb65c935ab8aac99b7e7b81885f4345e734cd28362cd53cc4",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1348,7 +1400,7 @@
       ]
     },
     "advanced/03-database-engine": {
-      "version": "b4fa1399de3b9ff223bf02ec8dbda88e8c53116e963adfdbf621f6b0e657a510",
+      "version": "3f1228c78c7e3a362ec7934e01667ce414b177f0f6f907bca8d086dfe6bd3fea",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1390,7 +1442,7 @@
       ]
     },
     "advanced/04-distributed-cache": {
-      "version": "4813056d94e8b74ff7952cc3001f5f6e0167b9e61bf398620f6c51a076984b21",
+      "version": "a8a9c778bd5b0e21ac4d78e96473bd7e45fccf95c90163b477c078b9bb33dfd8",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1432,7 +1484,7 @@
       ]
     },
     "advanced/05-file-system-watcher": {
-      "version": "b7496643475339717a92d7fe4d0a1b5024546b76e4a7c3df40e6a8beca6ec2fa",
+      "version": "a7a5f64a8ebd91e82b32b49a6eed37e515eaa3d1933fd613cae9519364e66fca",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1474,7 +1526,7 @@
       ]
     },
     "advanced/06-message-broker": {
-      "version": "7a54491ec323587786ff18f8e385788757d27c2fdac2994d7160c5b6ac546d0b",
+      "version": "7e2e649572cfbaa91318aa2894024431d9b2b29afdbad7b4cf9ea25252e6095e",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1516,7 +1568,7 @@
       ]
     },
     "advanced/07-concurrent-web-crawler": {
-      "version": "0612400fd644761688f75a90c73d82ca433c0d74f3c5a8c74cbe9c1c051a655b",
+      "version": "b93c8967a26beee42da5231bb4fe3070efdb9d6ccba159669d2a64279e078ea7",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1563,7 +1615,7 @@
       ]
     },
     "advanced/08-rate-limiting-service": {
-      "version": "f86ef24bb24196af83fe05036a82ed95046639a8313809616df2e11dddb04305",
+      "version": "64087fa2e16629fad9bbaa89444b26d983120e0ff78b0ff5d8fabec9f956745e",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1602,6 +1654,100 @@
         "# Direction\n\nSeparate checking eligibility from the point where quota is spent. Draw a timeline that includes both clients.\n",
         "# Investigation\n\nInspect where `Pending::finish` acquires the lock and compare the boundary in `Window::observe` with the contract.\n",
         "# Technical guidance\n\nAn eligibility observation can become stale while it is outside the critical section. Spend quota only after checking current state under the same lock. A window covers a half-open interval, so the tick exactly one duration from its start belongs to the next window.\n"
+      ]
+    },
+    "advanced/09-event-projection": {
+      "version": "2fd0aa05d200373eb53e4fe2cf26c36d44196da467087fa1ad7b68cfd14a1846",
+      "files": [
+        {
+          "path": "Cargo.toml",
+          "content": "[package]\nname = \"rf-event-projection\"\nedition.workspace = true\nversion.workspace = true\nrust-version.workspace = true\npublish.workspace = true\n",
+          "editable": false
+        },
+        {
+          "path": "src/main.rs",
+          "content": "use rf_event_projection::{Event, Projection};\n\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let projection = Projection::default();\n    projection\n        .apply(&[Event::new(\"orders\", 1, \"warehouse\", 12)])\n        .map_err(|error| format!(\"projection failed: {error:?}\"))?;\n    println!(\n        \"{:?}\",\n        projection\n            .snapshot()\n            .map_err(|error| format!(\"snapshot failed: {error:?}\"))?\n    );\n    Ok(())\n}\n",
+          "editable": true
+        },
+        {
+          "path": "src/lib.rs",
+          "content": "mod model;\nmod projection;\n\npub use model::{Event, ProjectionError};\npub use projection::{Projection, Snapshot};\n",
+          "editable": true
+        },
+        {
+          "path": "tests/integration_tests.rs",
+          "content": "use rf_event_projection::{Event, Projection, ProjectionError};\nuse std::thread;\n\n#[test]\nfn replayed_delivery() {\n    let projection = Projection::default();\n    let event = Event::new(\"orders\", 1, \"stock\", 7);\n    projection.apply(std::slice::from_ref(&event)).unwrap();\n    projection.apply(&[event]).unwrap();\n    assert_eq!(projection.snapshot().unwrap().balances[\"stock\"], 7);\n}\n\n#[test]\nfn interrupted_batch() {\n    let projection = Projection::default();\n    projection\n        .apply(&[Event::new(\"orders\", 1, \"stock\", i64::MAX)])\n        .unwrap();\n    let before = projection.snapshot().unwrap();\n    let result = projection.apply(&[\n        Event::new(\"orders\", 2, \"other\", 4),\n        Event::new(\"orders\", 3, \"stock\", 1),\n    ]);\n    assert!(matches!(\n        result,\n        Err(ProjectionError::ArithmeticOverflow { .. })\n    ));\n    assert_eq!(projection.snapshot().unwrap(), before);\n}\n\n#[test]\nfn out_of_order_delivery() {\n    let projection = Projection::default();\n    let result = projection.apply(&[Event::new(\"orders\", 3, \"stock\", 5)]);\n    assert_eq!(\n        result,\n        Err(ProjectionError::SequenceGap {\n            partition: \"orders\".into(),\n            expected: 1,\n            actual: 3\n        })\n    );\n    assert_eq!(projection.snapshot().unwrap(), Default::default());\n}\n\n#[test]\nfn concurrent_partitions() {\n    let projection = Projection::default();\n    let handles: Vec<_> = (0..8)\n        .map(|i| {\n            let projection = projection.clone();\n            thread::spawn(move || {\n                projection\n                    .apply(&[Event::new(&format!(\"p{i}\"), 1, \"total\", 1)])\n                    .unwrap()\n            })\n        })\n        .collect();\n    for handle in handles {\n        handle.join().unwrap();\n    }\n    let snapshot = projection.snapshot().unwrap();\n    assert_eq!(snapshot.balances[\"total\"], 8);\n    assert_eq!(snapshot.checkpoints.len(), 8);\n}\n",
+          "editable": false
+        },
+        {
+          "path": "src/model.rs",
+          "content": "#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Event {\n    pub partition: String,\n    pub sequence: u64,\n    pub account: String,\n    pub delta: i64,\n}\n\nimpl Event {\n    pub fn new(partition: &str, sequence: u64, account: &str, delta: i64) -> Self {\n        Self {\n            partition: partition.into(),\n            sequence,\n            account: account.into(),\n            delta,\n        }\n    }\n}\n\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum ProjectionError {\n    SequenceGap {\n        partition: String,\n        expected: u64,\n        actual: u64,\n    },\n    ArithmeticOverflow {\n        account: String,\n    },\n    Poisoned,\n}\n",
+          "editable": true
+        },
+        {
+          "path": "src/projection.rs",
+          "content": "use crate::{Event, ProjectionError};\nuse std::collections::HashMap;\nuse std::sync::{Arc, Mutex};\n\n#[derive(Clone, Debug, Default, PartialEq, Eq)]\npub struct Snapshot {\n    pub balances: HashMap<String, i64>,\n    pub checkpoints: HashMap<String, u64>,\n}\n\n#[derive(Clone, Default)]\npub struct Projection {\n    state: Arc<Mutex<Snapshot>>,\n}\n\nimpl Projection {\n    pub fn snapshot(&self) -> Result<Snapshot, ProjectionError> {\n        self.state\n            .lock()\n            .map(|state| state.clone())\n            .map_err(|_| ProjectionError::Poisoned)\n    }\n\n    pub fn apply(&self, events: &[Event]) -> Result<(), ProjectionError> {\n        let mut state = self.state.lock().map_err(|_| ProjectionError::Poisoned)?;\n        for event in events {\n            let checkpoint = state\n                .checkpoints\n                .get(&event.partition)\n                .copied()\n                .unwrap_or(0);\n            if event.sequence < checkpoint {\n                continue;\n            }\n            state\n                .checkpoints\n                .insert(event.partition.clone(), event.sequence);\n            let previous = state.balances.get(&event.account).copied().unwrap_or(0);\n            let balance = previous.checked_add(event.delta).ok_or_else(|| {\n                ProjectionError::ArithmeticOverflow {\n                    account: event.account.clone(),\n                }\n            })?;\n            state.balances.insert(event.account.clone(), balance);\n        }\n        Ok(())\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn independent_partitions() {\n        let projection = Projection::default();\n        projection\n            .apply(&[\n                Event::new(\"west\", 1, \"a\", 8),\n                Event::new(\"east\", 1, \"a\", -3),\n            ])\n            .unwrap();\n        let snapshot = projection.snapshot().unwrap();\n        assert_eq!(snapshot.balances[\"a\"], 5);\n        assert_eq!(snapshot.checkpoints[\"west\"], 1);\n        assert_eq!(snapshot.checkpoints[\"east\"], 1);\n    }\n}\n",
+          "editable": true
+        },
+        {
+          "path": "fixtures/events.txt",
+          "content": "partition sequence account delta\norders 1 warehouse 12\norders 2 warehouse -5\nreturns 1 warehouse 2\n",
+          "editable": false
+        }
+      ],
+      "sample": null,
+      "samples": {},
+      "hints": [
+        "# Direction\n\nWrite down balances and per-partition positions after each event, including when the caller retries or an operation fails halfway through.\n",
+        "# Investigation\n\nTrace `Projection::apply` with a repeated event, an event that arrives ahead of its partition, and a batch where the last arithmetic operation fails. Compare each resulting snapshot to the API contract.\n",
+        "# Technical guidance\n\nA checkpoint describes an inclusive prefix, and position checks must happen independently per partition. A mutex prevents concurrent mutation but does not automatically roll back a partially applied batch. Consider how to validate a candidate state before making it visible.\n"
+      ]
+    },
+    "advanced/10-lease-registry": {
+      "version": "4a7a31384e8dfa9b76b3278e2d325b636381abe4815efb251eeadbc79e2d48df",
+      "files": [
+        {
+          "path": "Cargo.toml",
+          "content": "[package]\nname = \"rf-lease-registry\"\nedition.workspace = true\nversion.workspace = true\nrust-version.workspace = true\npublish.workspace = true\n",
+          "editable": false
+        },
+        {
+          "path": "src/main.rs",
+          "content": "use rf_lease_registry::{ManualClock, Registry};\nfn main() {\n    let registry = Registry::new(ManualClock::default());\n    match registry.acquire(\"worker-1\", 10) {\n        Ok(lease) => println!(\"Acquired {} until {}\", lease.resource, lease.deadline),\n        Err(error) => eprintln!(\"Lease unavailable: {error:?}\"),\n    }\n}\n",
+          "editable": true
+        },
+        {
+          "path": "src/lib.rs",
+          "content": "mod clock;\nmod registry;\npub use clock::{Clock, ManualClock};\npub use registry::{Lease, LeaseError, Registry};\n",
+          "editable": true
+        },
+        {
+          "path": "tests/integration_tests.rs",
+          "content": "use rf_lease_registry::{LeaseError, ManualClock, Registry};\n\n#[test]\nfn deadline_boundary() {\n    let clock = ManualClock::default();\n    let registry = Registry::new(clock.clone());\n    registry.acquire(\"report\", 10).unwrap();\n    clock.set(10);\n    assert!(registry.acquire(\"report\", 5).is_ok());\n}\n\n#[test]\nfn reacquired_resource() {\n    let clock = ManualClock::default();\n    let registry = Registry::new(clock.clone());\n    let old = registry.acquire(\"report\", 5).unwrap();\n    clock.set(6);\n    let current = registry.acquire(\"report\", 5).unwrap();\n    assert_ne!(old.token, current.token);\n    assert_eq!(registry.release(&old), Err(LeaseError::Stale));\n    assert_eq!(registry.current(\"report\").unwrap(), Some(current));\n}\n\n#[test]\nfn overflowing_deadline() {\n    let clock = ManualClock::default();\n    clock.set(u64::MAX - 1);\n    let registry = Registry::new(clock);\n    assert_eq!(\n        registry.acquire(\"report\", 2),\n        Err(LeaseError::DeadlineOverflow)\n    );\n    assert_eq!(registry.current(\"report\").unwrap(), None);\n}\n\n#[test]\nfn separate_resources_and_zero_duration() {\n    let registry = Registry::new(ManualClock::default());\n    let a = registry.acquire(\"a\", 10).unwrap();\n    let b = registry.acquire(\"b\", 10).unwrap();\n    assert_ne!(a.token, b.token);\n    assert_eq!(registry.acquire(\"a\", 1), Err(LeaseError::Busy));\n    assert_eq!(registry.acquire(\"c\", 0), Err(LeaseError::InvalidDuration));\n    registry.release(&a).unwrap();\n    assert_eq!(registry.current(\"a\").unwrap(), None);\n}\n",
+          "editable": false
+        },
+        {
+          "path": "src/clock.rs",
+          "content": "use std::sync::{\n    Arc,\n    atomic::{AtomicU64, Ordering},\n};\n\npub trait Clock: Send + Sync {\n    fn now(&self) -> u64;\n}\n\n#[derive(Clone, Default)]\npub struct ManualClock(Arc<AtomicU64>);\nimpl ManualClock {\n    pub fn set(&self, now: u64) {\n        self.0.store(now, Ordering::SeqCst);\n    }\n}\nimpl Clock for ManualClock {\n    fn now(&self) -> u64 {\n        self.0.load(Ordering::SeqCst)\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn clones_observe_updates() {\n        let clock = ManualClock::default();\n        let other = clock.clone();\n        clock.set(42);\n        assert_eq!(other.now(), 42);\n    }\n}\n",
+          "editable": true
+        },
+        {
+          "path": "src/registry.rs",
+          "content": "use crate::Clock;\nuse std::{\n    collections::HashMap,\n    sync::{Arc, Mutex},\n};\n\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct Lease {\n    pub resource: String,\n    pub token: u64,\n    pub deadline: u64,\n}\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum LeaseError {\n    Busy,\n    InvalidDuration,\n    DeadlineOverflow,\n    Stale,\n    Poisoned,\n}\n\nstruct State {\n    active: HashMap<String, Lease>,\n    next_token: u64,\n}\nimpl Default for State {\n    fn default() -> Self {\n        Self {\n            active: HashMap::new(),\n            next_token: 1,\n        }\n    }\n}\n\n#[derive(Clone)]\npub struct Registry<C: Clock> {\n    clock: C,\n    state: Arc<Mutex<State>>,\n}\nimpl<C: Clock> Registry<C> {\n    pub fn new(clock: C) -> Self {\n        Self {\n            clock,\n            state: Arc::new(Mutex::new(State::default())),\n        }\n    }\n    pub fn acquire(&self, resource: &str, duration: u64) -> Result<Lease, LeaseError> {\n        if duration == 0 {\n            return Err(LeaseError::InvalidDuration);\n        }\n        let mut state = self.state.lock().map_err(|_| LeaseError::Poisoned)?;\n        let now = self.clock.now();\n        if state\n            .active\n            .get(resource)\n            .is_some_and(|lease| lease.deadline >= now)\n        {\n            return Err(LeaseError::Busy);\n        }\n        let lease = Lease {\n            resource: resource.into(),\n            token: state.next_token,\n            deadline: now.saturating_add(duration),\n        };\n        state.next_token += 1;\n        state.active.insert(resource.into(), lease.clone());\n        Ok(lease)\n    }\n    pub fn release(&self, lease: &Lease) -> Result<(), LeaseError> {\n        let mut state = self.state.lock().map_err(|_| LeaseError::Poisoned)?;\n        if state.active.remove(&lease.resource).is_none() {\n            return Err(LeaseError::Stale);\n        }\n        Ok(())\n    }\n    pub fn current(&self, resource: &str) -> Result<Option<Lease>, LeaseError> {\n        let state = self.state.lock().map_err(|_| LeaseError::Poisoned)?;\n        Ok(state\n            .active\n            .get(resource)\n            .filter(|lease| lease.deadline > self.clock.now())\n            .cloned())\n    }\n}\n",
+          "editable": true
+        },
+        {
+          "path": "fixtures/timeline.txt",
+          "content": "tick 0: worker A acquires report for 10 ticks\ntick 10: worker B requests report\ntick 11: worker A sends delayed release\n",
+          "editable": false
+        }
+      ],
+      "sample": null,
+      "samples": {},
+      "hints": [
+        "# Direction\n\nDraw a timeline showing the old owner, the exact deadline, and a new owner. Which operations can a delayed worker still issue?\n",
+        "# Investigation\n\nCompare the boundary predicates in `Registry::acquire` and `Registry::current`, then inspect how `release` identifies the owner and how `acquire` computes deadlines.\n",
+        "# Technical guidance\n\nExclusive ranges need one consistent endpoint convention. Resource identity alone is not evidence that a lease still belongs to the caller. Treat deadline arithmetic failure as an error before changing the registry.\n"
       ]
     },
     "beginner/01-calculator": {
@@ -1709,7 +1855,7 @@
       ]
     },
     "beginner/02-temperature-converter": {
-      "version": "ef0c74d04561e477ff012e758941b0e55263bbad094c765ec7c3af344ec7c9b5",
+      "version": "3b31f69b83c826add31eb25e3d806b7bc20116a86bdb3e6a966cd54bc6c62b0c",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1751,7 +1897,7 @@
       ]
     },
     "beginner/03-todo-cli": {
-      "version": "b9255740b3e532a2441a7a0c49e9ea36b18a3a97120d15a408b01f80a637658e",
+      "version": "a8a87eee2e06210f4074a08f97598c350b964513c33f90a912ffe75d661d538c",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1798,7 +1944,7 @@
       ]
     },
     "beginner/04-word-counter": {
-      "version": "37eaa40a013a3b9aa15477e90f4187abc134d8b0ff99aaa7c129e8b41a0ecf4c",
+      "version": "f0f5c497a13081b72d42bd3786ca011b98443ed8ffaf2844bc62a7cdbffc4297",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1845,7 +1991,7 @@
       ]
     },
     "beginner/05-expense-tracker": {
-      "version": "da623a23742d7b411b4b1c75800806982c7b5c8085ff92c8d59bd30b7b67cf47",
+      "version": "d2120fb9ecb33b8c6c96fbfef811e4e15fa09dff5e24a8648f0f2b44113299ec",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1892,7 +2038,7 @@
       ]
     },
     "beginner/06-file-reader": {
-      "version": "ea9549844a1c22e415390d58a963cb62d9928f0ad03536e3980e466379cee679",
+      "version": "200ce36d39ad94627e064e37830be6d13d6673c93d56f1ffd394e056ec68e2b9",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1939,7 +2085,7 @@
       ]
     },
     "beginner/07-password-validator": {
-      "version": "2f0ffca6afe9ec764bff4855fef05ac40b0b5d1a0fcab5a7e797ebb2e45cf0b9",
+      "version": "63cd0da16d13e2724a7d4926eca7045af37e4bdad25a009b93e314dd14ea21c7",
       "files": [
         {
           "path": "Cargo.toml",
@@ -1981,7 +2127,7 @@
       ]
     },
     "beginner/08-student-record-manager": {
-      "version": "21cd07a17ff276cceb8cea46da1594a2d71ab0f204a3726dc2095663faf9dd0d",
+      "version": "939a5e454416b5ee847c8fc7b72631e29dd4713bb080761348d4dffd346c7bd8",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2023,7 +2169,7 @@
       ]
     },
     "bug-hunting/01-fragmented-frames": {
-      "version": "6eb531ac51219efa4081c220a090badcfa81db53807c3971eb2c9ddc17f9189f",
+      "version": "cf519c63480fb6b576130bf5fc9c89f2037522174b3ad1a4c7aafa8928bcc35f",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2070,7 +2216,7 @@
       ]
     },
     "bug-hunting/02-lock-order": {
-      "version": "555df294ab42a8d9aeb11b1214e8c03f44886de7ea1f575933537099273b46c3",
+      "version": "8b9ca43b31f6993c5ec71ee95cf8e6996d706bc55c9193ba7779dae8ac4d80ad",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2112,7 +2258,7 @@
       ]
     },
     "bug-hunting/03-allocation-budget": {
-      "version": "1f154c4b91b356f6bc99c1b543fca1938713473e563375b9b2ab4d49ca209f75",
+      "version": "359e56dfb4c9a0597b9c7b3a41919e3056c8555707ce63e95836d69b197dd4f7",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2159,7 +2305,7 @@
       ]
     },
     "bug-hunting/04-compiler-errors": {
-      "version": "65bddf91ba4deff5c0b40f0969cbb78a7c0a536353f732f31e80446a15ef83e9",
+      "version": "08ffa933bedc738302bd66c396caa5da3851b772504d6de561b72a61c5a395de",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2201,7 +2347,7 @@
       ]
     },
     "bug-hunting/05-ownership-bugs": {
-      "version": "57d3f267f48b653ecc93ba4d0b7c4aee41d5e1cfac94a0a4dafc67682cba92a8",
+      "version": "13095a6550b6cc15d64de3781df8d096d05e083640edc938fb2f8028208dca61",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2243,7 +2389,7 @@
       ]
     },
     "bug-hunting/06-lifetime-bugs": {
-      "version": "85c602b01d4b76ac3513ceab4b570d2b762a7df991baa30c756843188dd58832",
+      "version": "02f0393acbdb80eb31155c89e2ee305c05b3c50d1aeeb3e3eeee7f9180e0d0d5",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2285,7 +2431,7 @@
       ]
     },
     "bug-hunting/07-async-bugs": {
-      "version": "41938c6ba589e5351fc3a5ac96af174a85d334b6131c1c2a2bdbe7ed93e38e47",
+      "version": "2cdad6d59f6d152b775c304a18b59aa3f686687eec392fe2077dca0990143107",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2327,7 +2473,7 @@
       ]
     },
     "bug-hunting/08-memory-bugs": {
-      "version": "3060b3b25e3ee7652782d0e45d83039d173aea1097e199396aacdb02a70e83e5",
+      "version": "7515d6c571a4def932568d4064b36ac6be1c1ad4b17de49d1d7f9db31688507b",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2369,7 +2515,7 @@
       ]
     },
     "expert/01-memory-pool": {
-      "version": "481cea78cf8647a4ba13cd63011cda8737c1b3235c3920d85d3ca9c5f8ff7ded",
+      "version": "ed30e93984e4534ee654b934b588b11959a469fc3cce487d7c1ecd68e87d42df",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2411,7 +2557,7 @@
       ]
     },
     "expert/02-custom-allocator": {
-      "version": "99b20cc1afb541777ac9e5ba735aa9cd59e6565701d1bce3a2a1ec7cfaa27226",
+      "version": "79dabed3e271b4905087cfabd0297f350e992f25984425b2f3be2f4ab70cd9be",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2453,7 +2599,7 @@
       ]
     },
     "expert/03-lock-free-queue": {
-      "version": "89229cf6832e87ebd5c1e2571c18725fdcc16cc0a91f74dc447a6c98b011a2ea",
+      "version": "c1ed02cdbab5fde19d261d45f1ed4f100e9851b50b19b66400dd955133b08d94",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2495,7 +2641,7 @@
       ]
     },
     "expert/04-mini-runtime": {
-      "version": "7c49f420e50f56f2e44b46821b91af2baaa19a0feaaadede64b548fa20ad8b82",
+      "version": "1296b46e85ba49aeffef8af1af9fe0addc2faf183d0068af921c29a8ccaa2b2c",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2537,7 +2683,7 @@
       ]
     },
     "expert/05-high-performance-proxy": {
-      "version": "4a9ae2a17f903e5dfae13e28dbca600011f9337c14e16449f3ab6ecfbf4cf61d",
+      "version": "054abb9e71fdf52a7a7a5a30981b144deb194a37afb563a6a54de64b1911ac78",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2679,7 +2825,7 @@
       ]
     },
     "fundamentals/02-primitive-data-types": {
-      "version": "55ae3de8b2c1471a63b218a4bbd067967ceb832004e4928fb48f1973608aa234",
+      "version": "bb65efa217857e2a124bc84584a03a973ce2b4ed84b4b7fd262b76cfb5612c60",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2711,7 +2857,7 @@
       ]
     },
     "fundamentals/03-functions": {
-      "version": "ad020924f06b9859f569f1b1b1844d7d19524ce6ee39e01fe33d8b50dd9b4003",
+      "version": "c7d088d8f98c82712007265c02a67bb49ed4e150439eac1d18379aa035fe5cd3",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2743,7 +2889,7 @@
       ]
     },
     "fundamentals/04-control-flow": {
-      "version": "f7655bcc2f154e85dc592fdaa14b4868b04243b0255cdec46d84439bc38ca67a",
+      "version": "5397265f2d0f0694ba29824507dacc2f906eb224a1d13cb37645019fc9fbcf58",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2775,7 +2921,7 @@
       ]
     },
     "fundamentals/05-ownership": {
-      "version": "7938ab68ed24299665f09f40d57c5f2c894849847347171f10b6766fc5d9325d",
+      "version": "8dfa6fd0b461000555a6290c39bbe6748ac2b24573c8254a9df6d8ac0b9e1818",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2807,7 +2953,7 @@
       ]
     },
     "fundamentals/06-borrowing": {
-      "version": "6c5206af2f7a9f313530f02f7f9845a3a4682f321272817f832fb0d5ed75cbe5",
+      "version": "4cc516c54ca974b520ed6d32a1f9f2bfb3445a7bd2c443147e79373d215902bb",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2839,7 +2985,7 @@
       ]
     },
     "fundamentals/07-references": {
-      "version": "1c66389c060123a18955ff731a2aad78d454407aa413eb2c490990d22e021144",
+      "version": "88f3d62235e39e48470240ae96759a1009512924c4206d7e1ef8d44345200d21",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2871,7 +3017,7 @@
       ]
     },
     "fundamentals/08-slices": {
-      "version": "710cf4c64e9ceb7c68e1f47ca8383e6fee08d0d9ce4c89cb87889bcea4f62a8f",
+      "version": "89f78e2716a7e3512a2e6f19afb82cc32b84c31de4d9ade1e0f689651ce604d9",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2903,7 +3049,7 @@
       ]
     },
     "fundamentals/09-structs": {
-      "version": "2d9e5cab11222565ac925cc7c657f18cfe8daab00218fffe594e1a40e12023b0",
+      "version": "b16170852f6c5138a3166cc61d7625acdbe9897cf8cbb8da590d25227dca6cc6",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2935,7 +3081,7 @@
       ]
     },
     "fundamentals/10-enums": {
-      "version": "a937c335a5d66030720ad2d500bfbec9b0fbd258ae987ccfbd1df68b25b76922",
+      "version": "e3b3412ef33f894e2c9059cd6e850695aa731ca08f16028b8e114b73880214f7",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2967,7 +3113,7 @@
       ]
     },
     "fundamentals/11-pattern-matching": {
-      "version": "7abff6e9379df1acfca520ed0319d4c850943b39b2dd65feacd10b84562dff68",
+      "version": "c1445825497b10aee91057e55f05c1fe006fc52212cc8c6e2385926948836522",
       "files": [
         {
           "path": "Cargo.toml",
@@ -2999,7 +3145,7 @@
       ]
     },
     "fundamentals/12-collections": {
-      "version": "5cd7ed1a810826aab580a95928f89e5b541c9c5a151e9bd5b7055c1fa9baa445",
+      "version": "ebda2206c9712a2b17577bbf98723ea4e14104196106ff4a14a64c17c3ef5295",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3031,7 +3177,7 @@
       ]
     },
     "fundamentals/13-strings": {
-      "version": "3c6bc42188cad8b203adc9c58158b97d2b92fed1e598e7b498affca90db3aa06",
+      "version": "97d6a30e28bac53e81a7f8d7f1c95553c43c38c2c37c89e3470ebbf2e7e77ed7",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3068,7 +3214,7 @@
       ]
     },
     "fundamentals/14-error-handling": {
-      "version": "1941be5d66e12461c0e2efd5f06cbe1a62c92360d28ac889a94ee46fa6429ff3",
+      "version": "6ae07b2637d27204e29b2d47aa204fb8f2eb1a8a89155b0b72837b3f5aacc016",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3100,7 +3246,7 @@
       ]
     },
     "fundamentals/15-modules": {
-      "version": "2eee5a502820e7d6796b40635ee37715a8d1363064dc460868eb48488af624b8",
+      "version": "fac1c8ce3ef50eefcd6906a6846c079a34fb9d88873da8a69b6e41a22fadd5a1",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3142,7 +3288,7 @@
       ]
     },
     "intermediate/01-json-parser": {
-      "version": "b4d6a124fa03dea4bc87ac6883e9240c12372edabf1e96d39fc61fcb3b754032",
+      "version": "79119500a290fce865ab1a43f311f4dda0446204f6d1d905dc97c3c6583fcbce",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3189,7 +3335,7 @@
       ]
     },
     "intermediate/02-mini-shell": {
-      "version": "33077711b4ee96c51ddc34cd327c0b58b54bc6d121aaf249f0c92e294ecea7e0",
+      "version": "ff0b730174832bf2c888e7f12b35eb44fdb00f4927b00f1acadbfe05a88c53c0",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3231,7 +3377,7 @@
       ]
     },
     "intermediate/03-url-shortener": {
-      "version": "d29c25278a9558baa5fd63c16c215530dbc206d03b2090a4bf779622e5e33b92",
+      "version": "fa7dfde5dcee5adba899e03b935f42185548145bdee92ad1b9e9846eae50ca03",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3273,7 +3419,7 @@
       ]
     },
     "intermediate/04-http-client": {
-      "version": "57c4671226298537a22062a9dae531839a435bc4af66b481316e818f1cb71b08",
+      "version": "d877ee138be43d0a3707360753843b1d27874c6584930ca07b7c24b12f6ec890",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3315,7 +3461,7 @@
       ]
     },
     "intermediate/05-in-memory-cache": {
-      "version": "5f1941b65801ac0b61ba8b30ddbdd96797c8408c68238ea6b85c85916807e11b",
+      "version": "e791ad03ae5e8c4b651caacc0ede9c79c10ec8149f6b2cffdd03ee184529fc74",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3357,7 +3503,7 @@
       ]
     },
     "intermediate/06-log-analyzer": {
-      "version": "bfe2118d1bbb4c15ea9531d3ebe3ab2c6617d86ad7bdedc40b73fd23d4cd91c2",
+      "version": "168372ed75dd18be3629192aed7a61065350a7b03bd38e229ee7ac0287cb70b3",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3404,7 +3550,7 @@
       ]
     },
     "intermediate/07-task-scheduler": {
-      "version": "38724289e0a14befd06a1c37f8ec7ed48e8cdb6ee84200a9b0cc89354603ce8b",
+      "version": "cae8a37447ff3dbf721aa5f7225198e5e7f5e5ed81fa47fa4ecc59b464adac6d",
       "files": [
         {
           "path": "Cargo.toml",
@@ -3446,7 +3592,7 @@
       ]
     },
     "intermediate/08-simple-database": {
-      "version": "2069b111641a6eb936c9539295994753d5b1d8783b366f2cac7adfaf24b42229",
+      "version": "16337149a4b22eeb38ed34dcd9bbcfac1194692661d81c81db22712ccb87c497",
       "files": [
         {
           "path": "Cargo.toml",
