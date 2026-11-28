@@ -1,0 +1,25 @@
+import { authClient } from "@/server/auth";
+import { ApiError, appOrigin, errorResponse, exactKeys, object, readJson, requireOrigin, response } from "@/server/http";
+
+export const runtime = "nodejs";
+export async function POST(request: Request) {
+  try {
+    requireOrigin(request);
+    const body = await readJson(request, 4096);
+    if (!object(body)) throw new ApiError(400, "invalid_input", "Expected an object.");
+    exactKeys(body, ["email"]);
+    if (typeof body.email !== "string" || body.email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
+      throw new ApiError(400, "invalid_input", "Invalid email address.");
+    }
+    const client = await authClient();
+    const { error } = await client.auth.signInWithOtp({
+      email: body.email,
+      options: { emailRedirectTo: `${appOrigin()}/api/auth/callback` },
+    });
+    if (error) throw new ApiError(503, "auth_unavailable", "Unable to send sign-in link.");
+    return response({ ok: true });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
