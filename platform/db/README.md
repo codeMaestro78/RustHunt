@@ -61,6 +61,10 @@ Configure the web server with:
 
 - `DATABASE_URL`: the app-role PostgreSQL connection string, with TLS and
   certificate verification required for remote databases (e.g. `sslmode=verify-full`).
+- `DATABASE_CA_CERT` (optional): the full PEM CA certificate for the database endpoint,
+  including BEGIN/END lines, when its CA is not trusted by Node by default. When set,
+  it supplies the trusted CA for the connection and TLS hostname verification remains
+  enabled. Do not combine it with client certificate or key URL parameters.
 - `NEXT_PUBLIC_SUPABASE_URL`: the Supabase project HTTPS URL.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the project's publishable/anon key, **not**
   its service-role key.
