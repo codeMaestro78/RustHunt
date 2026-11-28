@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["challenge"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+rust-version = "1.89"
+version = "0.1.0"
