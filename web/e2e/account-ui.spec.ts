@@ -235,3 +235,63 @@ test("Google sign-in reports a configuration failure and allows retry", async ({
   await button.click();
   expect(calls).toBe(2);
 });
+
+test("sign-in identifies which action is pending", async ({ page }) => {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/auth/sign-in", async (route) => {
+    await wait;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/sign-in");
+  await page.getByLabel("Email address").fill("learner@example.test");
+  await page.getByRole("button", { name: "Send sign-in link" }).click();
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeDisabled();
+  release();
+  await expect(page.getByRole("status").filter({ hasText: "Check your email" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
+});
+
+test("workspace list retries an initial service failure", async ({ page }) => {
+  let attempts = 0;
+  let ready = false;
+  await page.route("**/api/workspaces", (route) => {
+    attempts++;
+    return !ready
+      ? route.fulfill({ status: 503, json: { error: { message: "Service unavailable." } } })
+      : route.fulfill({ json: { workspaces: [{ id, title: "Warehouse stock adjustment", challengeId, createdAt: base.createdAt, updatedAt: base.createdAt }], nextCursor: null } });
+  });
+  await page.goto("/progress");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  ready = true;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: "Warehouse stock adjustment" })).toBeVisible();
+  expect(attempts).toBeGreaterThanOrEqual(2);
+});
+
+test("workspace list retries a failed next page without losing loaded work", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/workspaces**", (route) => {
+    if (!new URL(route.request().url()).searchParams.has("cursor")) {
+      return route.fulfill({ json: { workspaces: [{ id, title: "First challenge", challengeId, createdAt: base.createdAt, updatedAt: base.createdAt }], nextCursor: id } });
+    }
+    attempts++;
+    return attempts === 1
+      ? route.fulfill({ status: 503, json: { error: { message: "Service unavailable." } } })
+      : route.fulfill({ json: { workspaces: [{ id: "second", title: "Second challenge", challengeId, createdAt: base.createdAt, updatedAt: base.createdAt }], nextCursor: null } });
+  });
+  await page.goto("/progress");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: "First challenge" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Second challenge" })).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+test("workspace list does not expose internal service errors", async ({ page }) => {
+  await page.route("**/api/workspaces", (route) => route.fulfill({ status: 500, json: { error: { message: "Internal credential detail" } } }));
+  await page.goto("/progress");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("The service could not complete the request");
+  await expect(page.getByText("Internal credential detail")).toHaveCount(0);
+});

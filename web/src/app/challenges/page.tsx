@@ -33,8 +33,9 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
   return (
     <main className="public-page public-shell public-catalog" id="main" tabIndex={-1}>
       <header className="public-page-intro">
-        <h1>Challenges</h1>
-        <p>Practice across Rust fundamentals, multi-file projects, and debugging labs.</p>
+        <p className="public-eyebrow">The challenge index</p>
+        <h1>Find your next bug.</h1>
+        <p>Choose an investigation across Rust fundamentals, multi-file projects, and debugging labs.</p>
       </header>
       <form className="catalog-filter" action="/challenges">
         <label className="catalog-search">Search<input name="q" type="search" defaultValue={query} placeholder="Try borrowing or Cargo" maxLength={160} /></label>
@@ -56,7 +57,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
         <label>Availability<select name="availability" defaultValue={availability}>
           <option value="">Any availability</option>
           <option value="preview">Recorded starter</option>
-          <option value="local">Editor only</option>
+          <option value="local">Without recording</option>
         </select></label>
         <button className="public-button public-button-primary" type="submit">Apply filters</button>
       </form>
@@ -84,7 +85,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
             </li>
           ))}
         </ul>
-      ) : <p className="catalog-empty">No challenges match these filters.</p>}
+      ) : <p className="catalog-empty">No challenges match these filters. Try a broader search or clear the filters.</p>}
     </main>
   );
 }

@@ -13,8 +13,9 @@ export default function Home() {
     <main className="public-page" id="main" tabIndex={-1}>
       <section className="public-shell public-hero">
         <div className="public-hero-copy">
-          <h1>Learn Rust by debugging it.</h1>
-          <p>Open a broken project, trace the failure, and prove your fix with a regression test. Start with a compiler error or take on a multi-file project.</p>
+          <p className="hero-eyebrow">A hands-on Rust debugging lab</p>
+          <h1>Find the bug. Understand the Rust.</h1>
+          <p>Explore broken Rust projects, trace failures, and learn from the code. Start with a compiler error or investigate a multi-file project.</p>
           <div className="public-actions">
             <Link className="public-button public-button-primary" href="/challenges">Browse challenges <span aria-hidden="true">↗</span></Link>
             <Link className="public-button" href="#practice">Try a starter</Link>
@@ -31,7 +32,7 @@ export default function Home() {
         <div className="public-shell public-practice-grid">
           <div>
             <h2>Your first investigation</h2>
-            <p>Read the behavior contract, reproduce the symptom, and work from the evidence.</p>
+            <p>Choose a challenge, read the brief, and investigate its starter code. Run your fixes locally with Cargo; browser output is recorded for now.</p>
             <Link className="public-text-link" href="/challenges">Browse all {catalog.length} challenges <span aria-hidden="true">→</span></Link>
           </div>
           <ul className="public-starters">

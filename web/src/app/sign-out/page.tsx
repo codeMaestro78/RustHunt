@@ -47,8 +47,20 @@ export default function SignOutPage() {
     finally { setBusy(false); }
   }
   const count = snapshot ? Object.keys(snapshot).length : 0;
-  return <main id="main" className="account-page" tabIndex={-1}><h1>Sign out</h1><p>Close other workspace tabs before signing out; they can create new local drafts afterward. Signing out clears all local account recovery drafts in this browser, including those from other accounts and unsynced files, journal notes and hints. Anonymous preview drafts are not cleared.</p>
-    {count > 0 && <><p>{count} local account draft(s) found. Export them before clearing; keep the export private.</p><button onClick={download}>Export local account drafts</button></>}
-    <p><button onClick={signOut} disabled={!snapshot || busy || (count > 0 && !exported)}>{busy ? "Signing out…" : "Sign out and clear account drafts"}</button></p>
-    {message && <p role="status">{message}</p>}</main>;
+  return <main id="main" className="account-page auth-page" tabIndex={-1}>
+    <div className="auth-layout">
+      <header className="auth-intro">
+        <p className="auth-eyebrow">Your workspace</p>
+        <h1>Sign out</h1>
+        <p>Review your local recovery drafts before you leave.</p>
+      </header>
+      <section className="auth-panel" aria-labelledby="sign-out-heading">
+        <h2 id="sign-out-heading">Protect your work</h2>
+        <p>Close other workspace tabs before signing out; they can create new local drafts afterward. Signing out clears all local account recovery drafts in this browser, including those from other accounts and unsynced files, journal notes and hints. Anonymous preview drafts are not cleared.</p>
+        {count > 0 && <><p>{count} local account draft(s) found. Export them before clearing; keep the export private.</p><button type="button" onClick={download}>Export local account drafts</button></>}
+        <p><button type="button" className="auth-submit-button" onClick={signOut} disabled={!snapshot || busy || (count > 0 && !exported)}>{busy ? "Signing out…" : "Sign out and clear account drafts"}</button></p>
+        {message && <p className="auth-message" role="status">{message}</p>}
+      </section>
+    </div>
+  </main>;
 }
