@@ -1,0 +1,12 @@
+id = "intermediate/08-simple-database"
+title = "Journaled key-value database"
+level = "intermediate"
+minutes = 85
+bugs = 2
+prerequisites = ["fundamentals/14-error-handling", "fundamentals/15-modules", "beginner/03-todo-cli"]
+concepts = ["serialization", "BufRead and Write", "error injection", "replay", "transaction boundaries"]
+objectives = ["Compare committed state with recovered state and inject a writer failure at the commit boundary."]
+
+[starter]
+kind = "tests"
+failures = ["deployment_recovery", "rejected_transaction"]

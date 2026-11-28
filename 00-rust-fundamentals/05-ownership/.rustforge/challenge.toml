@@ -1,0 +1,12 @@
+id = "fundamentals/05-ownership"
+title = "Outgoing parcel label"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/01-variables-and-mutability"]
+concepts = ["String ownership", "moves", "borrowing at function boundaries"]
+objectives = ["Trace who owns an input after a function call and choose an appropriate function contract."]
+
+[starter]
+kind = "compiler"
+code = "E0382"

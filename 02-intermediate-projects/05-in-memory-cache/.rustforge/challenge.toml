@@ -1,0 +1,12 @@
+id = "intermediate/05-in-memory-cache"
+title = "TTL and LRU cache"
+level = "intermediate"
+minutes = 65
+bugs = 2
+prerequisites = ["fundamentals/06-borrowing", "fundamentals/07-references", "fundamentals/12-collections", "beginner/03-todo-cli"]
+concepts = ["generic keys and values", "borrowed access", "expiration", "LRU eviction"]
+objectives = ["Trace both indexes across reads, expiry, refreshes, and replacements with an injected tick."]
+
+[starter]
+kind = "tests"
+failures = ["hot_key_workload", "delivery_boundary"]

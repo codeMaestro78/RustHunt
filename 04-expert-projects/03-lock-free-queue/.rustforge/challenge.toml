@@ -1,0 +1,12 @@
+id = "expert/03-lock-free-queue"
+title = "Atomic SPSC ring queue"
+level = "expert"
+minutes = 150
+bugs = 2
+prerequisites = ["advanced/06-message-broker", "expert/04-mini-runtime"]
+concepts = ["acquire and release ordering", "single-producer ownership", "ring invariants", "cache-line alignment"]
+objectives = ["Prove which cursors publish space and data, then trace FIFO order across a wrap."]
+
+[starter]
+kind = "tests"
+failures = ["producer_budget", "trace_across_threads"]

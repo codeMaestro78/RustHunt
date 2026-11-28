@@ -1,0 +1,12 @@
+id = "advanced/04-distributed-cache"
+title = "Three-replica quorum cache simulator"
+level = "advanced"
+minutes = 110
+bugs = 2
+prerequisites = ["intermediate/05-in-memory-cache", "advanced/03-database-engine"]
+concepts = ["replica versions", "quorum reads and writes", "fault injection", "partial state"]
+objectives = ["Reproduce a partition and distinguish availability from the freshness of the returned value."]
+
+[starter]
+kind = "tests"
+failures = ["restored_replica", "minority_write_during_partition"]

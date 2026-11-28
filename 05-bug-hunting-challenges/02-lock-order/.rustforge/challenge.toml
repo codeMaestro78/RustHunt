@@ -1,0 +1,12 @@
+id = "bug-hunting/02-lock-order"
+title = "Incident lab · Contended ledger transfers"
+level = "bug-hunting"
+minutes = 95
+bugs = 2
+prerequisites = ["beginner/05-expense-tracker", "advanced/08-rate-limiting-service"]
+concepts = ["lock ordering", "try_lock", "bounded contention", "all-or-nothing updates"]
+objectives = ["Analyze opposing transfers and prove that a rejected transfer leaves both balances intact."]
+
+[starter]
+kind = "tests"
+failures = ["opposing_transfers", "reversed_transfer_at_account_limit"]

@@ -1,0 +1,12 @@
+id = "beginner/05-expense-tracker"
+title = "Expense tracker"
+level = "beginner"
+minutes = 50
+bugs = 2
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/12-collections", "fundamentals/13-strings", "fundamentals/14-error-handling"]
+concepts = ["decimal text", "integer cents", "signed totals", "CSV fixture"]
+objectives = ["Separate errors in money parsing from mistakes in aggregating complete records."]
+
+[starter]
+kind = "tests"
+failures = ["decimal_inputs", "accounting_period"]

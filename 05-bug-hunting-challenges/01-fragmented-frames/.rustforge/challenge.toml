@@ -1,0 +1,12 @@
+id = "bug-hunting/01-fragmented-frames"
+title = "Incident lab · Fragmented telemetry frames"
+level = "bug-hunting"
+minutes = 75
+bugs = 2
+prerequisites = ["fundamentals/08-slices", "fundamentals/13-strings", "intermediate/08-simple-database"]
+concepts = ["binary framing", "incremental parsing", "buffer lifetime", "boundary enumeration"]
+objectives = ["Minimize a fragmented capture and explain how a decoder distinguishes incomplete and invalid input."]
+
+[starter]
+kind = "tests"
+failures = ["handheld_sensor_capture", "gateway_capture"]

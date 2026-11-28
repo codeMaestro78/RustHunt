@@ -1,0 +1,12 @@
+id = "beginner/08-student-record-manager"
+title = "Student roster and grade manager"
+level = "beginner"
+minutes = 45
+bugs = 2
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/09-structs", "fundamentals/12-collections", "fundamentals/14-error-handling"]
+concepts = ["record identity", "map entries", "mutation and errors", "numeric aggregation"]
+objectives = ["Check the state after a rejected write and preserve precision in aggregate results."]
+
+[starter]
+kind = "tests"
+failures = ["transfer_student", "midterm_report"]

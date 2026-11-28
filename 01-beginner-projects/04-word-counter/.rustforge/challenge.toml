@@ -1,0 +1,12 @@
+id = "beginner/04-word-counter"
+title = "Newsletter word counter"
+level = "beginner"
+minutes = 40
+bugs = 2
+prerequisites = ["fundamentals/12-collections", "fundamentals/13-strings", "fundamentals/14-error-handling"]
+concepts = ["UTF-8 text", "iterators", "frequency maps", "comparator ties"]
+objectives = ["Trace normalization separately from ranking and test mixed-case text."]
+
+[starter]
+kind = "tests"
+failures = ["newsletter_report", "editorial_summary"]

@@ -1,0 +1,12 @@
+id = "fundamentals/07-references"
+title = "Incident subject preview"
+level = "fundamentals"
+minutes = 30
+bugs = 1
+prerequisites = ["fundamentals/05-ownership"]
+concepts = ["references as return values", "reference provenance", "lifetime elision"]
+objectives = ["Explain what keeps a returned reference alive and where the referenced data resides."]
+
+[starter]
+kind = "compiler"
+code = "E0515"

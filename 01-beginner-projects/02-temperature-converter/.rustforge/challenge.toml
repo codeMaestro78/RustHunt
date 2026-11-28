@@ -1,0 +1,12 @@
+id = "beginner/02-temperature-converter"
+title = "Weather station temperature converter"
+level = "beginner"
+minutes = 35
+bugs = 2
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/03-functions", "fundamentals/04-control-flow", "fundamentals/14-error-handling"]
+concepts = ["floating-point formulas", "enum dispatch", "physical boundaries"]
+objectives = ["Trace a parsed reading through scale conversion and its lower limit."]
+
+[starter]
+kind = "tests"
+failures = ["station_calibration", "cryogenic_report"]

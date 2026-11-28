@@ -1,0 +1,12 @@
+id = "fundamentals/08-slices"
+title = "Telemetry window"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/07-references"]
+concepts = ["borrowed slices", "half-open ranges", "checked indexing"]
+objectives = ["Use boundary examples to reason about valid ranges and empty slices."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example", "boundary_case"]

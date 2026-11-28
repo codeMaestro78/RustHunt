@@ -1,0 +1,4 @@
+12|ERROR|web|timeout
+16|ERROR|web|reset
+14|ERROR|web|unexpected
+20|INFO|web|restarted

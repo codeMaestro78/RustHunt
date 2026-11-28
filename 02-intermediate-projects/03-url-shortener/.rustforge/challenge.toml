@@ -1,0 +1,12 @@
+id = "intermediate/03-url-shortener"
+title = "Expiring short-link registry"
+level = "intermediate"
+minutes = 65
+bugs = 2
+prerequisites = ["fundamentals/12-collections", "fundamentals/14-error-handling", "beginner/03-todo-cli", "intermediate/05-in-memory-cache"]
+concepts = ["base-36 identifiers", "borrowed lookups", "idempotency", "expiry boundaries"]
+objectives = ["Distinguish the lifetime of a destination string from that of its current code."]
+
+[starter]
+kind = "tests"
+failures = ["shared_report_link", "scheduled_link_retirement"]

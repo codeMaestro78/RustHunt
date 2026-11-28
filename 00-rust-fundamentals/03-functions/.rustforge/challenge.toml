@@ -1,0 +1,12 @@
+id = "fundamentals/03-functions"
+title = "Room reservation quote"
+level = "fundamentals"
+minutes = 20
+bugs = 1
+prerequisites = ["fundamentals/02-primitive-data-types"]
+concepts = ["function signatures", "arguments", "return types"]
+objectives = ["Follow parameter units and return values across functions."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example", "boundary_case"]

@@ -1,0 +1,9 @@
+[package]
+name = "rf-json-parser"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true

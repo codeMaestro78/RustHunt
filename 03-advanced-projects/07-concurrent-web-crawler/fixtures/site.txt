@@ -1,0 +1,4 @@
+home: links news
+links: status
+news: status
+status: home

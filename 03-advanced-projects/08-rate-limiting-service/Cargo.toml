@@ -1,0 +1,6 @@
+[package]
+name = "rf-rate-limiting-service"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true

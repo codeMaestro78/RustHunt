@@ -1,0 +1,12 @@
+id = "fundamentals/12-collections"
+title = "Parts count reconciliation"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/01-variables-and-mutability", "fundamentals/06-borrowing"]
+concepts = ["BTreeMap", "entry updates", "grouping repeated keys"]
+objectives = ["Trace a collection update for new and existing keys."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example"]

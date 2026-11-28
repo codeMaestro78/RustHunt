@@ -1,0 +1,9 @@
+[package]
+name = "rf-concurrent-web-crawler"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio.workspace = true

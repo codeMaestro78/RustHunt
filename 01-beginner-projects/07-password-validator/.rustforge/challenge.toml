@@ -1,0 +1,12 @@
+id = "beginner/07-password-validator"
+title = "Sample password policy validator"
+level = "beginner"
+minutes = 35
+bugs = 2
+prerequisites = ["fundamentals/04-control-flow", "fundamentals/11-pattern-matching", "fundamentals/13-strings"]
+concepts = ["Unicode scalar counts", "ASCII predicates", "aggregating validation issues"]
+objectives = ["Distinguish the units of the length and digit requirements."]
+
+[starter]
+kind = "tests"
+failures = ["international_candidate", "numeric_policy"]

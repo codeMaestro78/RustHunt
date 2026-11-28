@@ -1,0 +1,12 @@
+id = "bug-hunting/05-ownership-bugs"
+title = "Ownership lab · Queue handoff and receipt"
+level = "bug-hunting"
+minutes = 65
+bugs = 1
+prerequisites = ["fundamentals/05-ownership", "fundamentals/06-borrowing", "advanced/06-message-broker"]
+concepts = ["single ownership", "send errors", "borrowing before transfer", "allocation identity"]
+objectives = ["Explain which data moves through the queue and which metadata the sender can retain."]
+
+[starter]
+kind = "compiler"
+code = "E0382"

@@ -1,0 +1,12 @@
+id = "bug-hunting/07-async-bugs"
+title = "Async lab · Canceled frame reads"
+level = "bug-hunting"
+minutes = 120
+bugs = 2
+prerequisites = ["advanced/02-async-job-queue", "expert/04-mini-runtime", "bug-hunting/01-fragmented-frames"]
+concepts = ["cancellation safety", "manual polling", "async mpsc", "persistent state machines"]
+objectives = ["Pin and poll a receive future to its suspension point and trace what remains after dropping it."]
+
+[starter]
+kind = "tests"
+failures = ["canceled_frame_read", "interrupted_upload"]

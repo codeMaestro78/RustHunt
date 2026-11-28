@@ -1,0 +1,12 @@
+id = "bug-hunting/08-memory-bugs"
+title = "Memory lab · Overlapping buffer compaction"
+level = "bug-hunting"
+minutes = 105
+bugs = 2
+prerequisites = ["fundamentals/06-borrowing", "fundamentals/08-slices", "expert/01-memory-pool"]
+concepts = ["raw pointer audit", "overlapping copies", "bounds", "Miri"]
+objectives = ["Prove the raw helper's safety invariants separately from the public compactor's correctness."]
+
+[starter]
+kind = "tests"
+failures = ["overlapping_buffer_move", "retained_prefix_state"]
