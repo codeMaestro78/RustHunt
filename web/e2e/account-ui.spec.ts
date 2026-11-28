@@ -220,3 +220,18 @@ test("sign-out remains confirmed if browser storage fails after the server respo
   await page.getByRole("button", { name: "Sign out and clear account drafts" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Signed out. Browser storage could not be cleared" })).toBeVisible();
 });
+
+test("Google sign-in reports a configuration failure and allows retry", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/auth/google", (route) => {
+    calls++;
+    return route.fulfill({ status: 503, json: { error: { message: "Unable to start Google sign-in. Please try again." } } });
+  });
+  await page.goto("/sign-in");
+  const button = page.getByRole("button", { name: "Continue with Google" });
+  await button.click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Unable to start Google sign-in. Please try again.");
+  await expect(button).toBeEnabled();
+  await button.click();
+  expect(calls).toBe(2);
+});
