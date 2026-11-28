@@ -55,7 +55,8 @@ export async function readJson(request: Request, limit = 350 * 1024): Promise<un
     if (done) break;
     total += value.byteLength;
     if (total > limit) {
-      await reader.cancel();
+      // Cancellation is best effort; failure must not hide the size-limit response.
+      try { await reader.cancel(); } catch { /* The stream may already be closed. */ }
       throw new ApiError(413, "too_large", "Request body is too large.");
     }
     chunks.push(value);

@@ -7,7 +7,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "RustForge — Learn Rust by debugging it", template: "%s | RustForge" },
+  title: { default: "Rust Hunt — Learn Rust by debugging it", template: "%s | Rust Hunt" },
   description: "Read, reproduce, and debug real Rust projects.",
 };
 
@@ -20,10 +20,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <header className="site-header">
           <div className="site-frame header-inner">
             <Link href="/" className="wordmark">
-              <span className="forge-mark" aria-hidden="true"><i /><i /><i /></span>
-              RustForge
+              <svg className="hunt-mark" aria-hidden="true" width="30" height="30" viewBox="0 0 32 32" fill="none">
+                <circle cx="13" cy="13" r="9" stroke="currentColor" strokeWidth="2" />
+                <path d="m20 20 7 7M10 10l3 3-3 3m5 0h3" stroke="currentColor" strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter" />
+              </svg>
+              Rust Hunt
             </Link>
             <nav aria-label="Main navigation">
+              <Link href="/learn">Learn</Link>
               <Link href="/challenges">Challenges</Link>
               <Link href="/workspaces/fundamentals/01-variables-and-mutability">Workspace</Link>
               <Link href="/progress">My workspaces</Link>

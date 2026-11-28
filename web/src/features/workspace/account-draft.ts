@@ -8,11 +8,55 @@ type RecordDraft = { draft: Draft; head: string; version: string };
 export const draftPrefix = (id: string) => `rustforge:account-draft:${id}:`;
 const currentDraftKey = (id: string) => `rustforge:account-current:${id}`;
 
-export async function api(url: string, method = "GET", body?: unknown) {
-  const response = await fetch(url, { method, cache: "no-store", ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
-  const data = await response.json().catch(() => ({}));
+export class ApiRequestError extends Error {
+  constructor(message: string, public readonly status?: number) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+// Only explicitly authored service errors may be shown for server failures.
+const safeServiceMessages = new Set([
+  "Service is not configured.",
+  "Database connection must use verified TLS.",
+  "Authentication service unavailable.",
+  "Unable to send sign-in link.",
+  "Unable to start Google sign-in. Please try again.",
+  "Unable to sign out.",
+  "Workspace could not be created.",
+  "Evaluation admission is unavailable; interview was not started.",
+  "Service unavailable.",
+]);
+
+export async function api(url: string, method = "GET", body?: unknown, signal?: AbortSignal) {
+  let response: Response;
+  try {
+    response = await fetch(url, { method, signal, cache: "no-store", ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+  } catch {
+    throw new ApiRequestError("Unable to reach the service. Check your connection and try again.");
+  }
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    if (response.status === 401) window.dispatchEvent(new Event("rustforge-auth-changed"));
+    throw new ApiRequestError(response.ok
+      ? "The service returned an invalid response. Please try again."
+      : `The service could not complete the request (${response.status}). Please try again.`, response.status);
+  }
   if (response.status === 401) window.dispatchEvent(new Event("rustforge-auth-changed"));
-  if (!response.ok) throw Object.assign(new Error(data.error?.message || `Request failed (${response.status}).`), { status: response.status });
+  if (!response.ok) {
+    const candidate = typeof data === "object" && data !== null && "error" in data ? data.error : null;
+    const message = typeof candidate === "object" && candidate !== null && "message" in candidate ? candidate.message : null;
+    // The app's error contract contains short, single-line messages, not traces or HTML.
+    const safeMessage = typeof message === "string" && message.length > 0 && message.length <= 300 &&
+      !/[\u0000-\u001f\u007f<>]/.test(message) &&
+      (response.status < 500 || safeServiceMessages.has(message)) ? message : null;
+    throw new ApiRequestError(safeMessage ?? `The service could not complete the request (${response.status}). Please try again.`, response.status);
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw new ApiRequestError("The service returned an invalid response. Please try again.", response.status);
+  }
   return data;
 }
 

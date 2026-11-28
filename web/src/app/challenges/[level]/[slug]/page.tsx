@@ -36,6 +36,7 @@ export default async function ChallengeDetail({ params }: { params: Params }) {
         <Link href="/challenges">Challenges</Link><span aria-hidden="true">/</span><span>{levelLabel(level)}</span>
       </nav>
       <header className="public-page-intro">
+        <p className="public-eyebrow">{levelLabel(level)} / Investigation</p>
         <h1>{challenge.title}</h1>
         <p className="public-meta">{challenge.minutes} min / {failureLabel(challenge.kind)}</p>
         {preview ? (
@@ -49,9 +50,9 @@ export default async function ChallengeDetail({ params }: { params: Params }) {
         <aside className="challenge-workflow" aria-label="Challenge workflow">
           {preview ? (
             <>
-              <h2>Browser workspace</h2>
+              <h2>Practice in your browser</h2>
               <p>{preview.sample
-                ? "Explore the source files and follow the recorded starter result."
+                ? "Explore and edit the source files, then inspect recorded output from the original starter. Browser execution is not available yet."
                 : "Explore and edit the source files. Browser execution is not available yet."}</p>
             </>
           ) : null}

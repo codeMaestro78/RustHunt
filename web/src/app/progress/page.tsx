@@ -19,28 +19,25 @@ export default function ProgressPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/workspaces", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) {
-          setNeedsSignIn(response.status === 401);
-          throw new Error(data.error?.message || `Request failed (${response.status}).`);
-        }
-        return data as Page;
-      })
-      .then((page) => {
+    api("/api/workspaces", "GET", undefined, controller.signal)
+      .then((page: Page) => {
+        if (controller.signal.aborted) return;
         setWorkspaces(page.workspaces);
         setCursor(page.nextCursor);
       })
       .catch((failure) => {
-        if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Unable to load workspaces.");
+        if (!controller.signal.aborted) {
+          setNeedsSignIn((failure as { status?: number }).status === 401);
+          setError(failure instanceof Error ? failure.message : "Unable to load workspaces.");
+        }
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [retry]);
 
   async function loadMore() {
     if (!cursor || loading) return;
@@ -60,11 +57,18 @@ export default function ProgressPage() {
 
   return (
     <main id="main" className="account-page" tabIndex={-1}>
-      <h1>Your workspaces</h1>
-      <p>Resume your account-saved practice. Browser-only drafts remain on the device where you edited them.</p>
-      {error && <p role="alert">{error} {needsSignIn && <Link href="/sign-in">Sign in</Link>}</p>}
+      <header className="progress-intro">
+        <p className="progress-kicker">Your practice</p>
+        <h1>Your workspaces</h1>
+        <p>Pick up an investigation where you left off. Account workspaces travel with you; browser-only drafts stay on this device.</p>
+        <Link className="progress-browse" href="/challenges">Browse challenges <span aria-hidden="true">↗</span></Link>
+      </header>
+      {error && <div className="progress-error" role="alert"><p>{error} {needsSignIn && <Link href="/sign-in">Sign in</Link>}</p>
+        {!needsSignIn && <button type="button" onClick={() => { if (cursor) void loadMore(); else { setLoading(true); setError(""); setNeedsSignIn(false); setRetry((value) => value + 1); } }}>Try again</button>}</div>}
       {!loading && !error && workspaces.length === 0 && <p>No account workspaces yet. <Link href="/challenges">Browse challenges</Link> to create one.</p>}
-      {workspaces.length > 0 && <ul className="workspace-list">
+      {workspaces.length > 0 && <section aria-labelledby="saved-workspaces-heading" className="progress-saved">
+        <div className="progress-section-heading"><h2 id="saved-workspaces-heading">Continue investigating</h2><span>{workspaces.length} {cursor ? "loaded" : "saved"}</span></div>
+        <ul className="workspace-list">
         {workspaces.map((workspace) => (
           <li key={workspace.id}>
             <Link href={`/saved/${workspace.id}`}>{workspace.title}</Link>
@@ -72,7 +76,7 @@ export default function ProgressPage() {
             <time dateTime={workspace.updatedAt}>Last saved {new Date(workspace.updatedAt).toLocaleDateString()}</time>
           </li>
         ))}
-      </ul>}
+      </ul></section>}
       {loading && <p role="status">Loading workspaces...</p>}
       {cursor && <button type="button" disabled={loading} onClick={loadMore}>Load more</button>}
     </main>

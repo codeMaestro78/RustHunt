@@ -1,13 +1,14 @@
 :root {
-  --paper: #f6f8fc;
-  --ink: #17243a;
+  --paper: #f8f7f3;
+  --ink: #19253a;
   --muted: #52647f;
   --editor: #121b2b;
   --editor-text: #e7edf7;
   --action: #294f9b;
   --focus: #9cb9ff;
-  --line: #d3dce8;
+  --line: #d9dddF;
   --dark-line: #36455d;
+  --rust: #9c422a;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   --sans: "Instrument Sans Variable", system-ui, sans-serif;
 }
@@ -46,3 +47,41 @@ pre, code, kbd { font-family: var(--mono); }
 .workspace-list a { font-weight: 650; }
 .workspace-list span, .workspace-list time { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .header-inner { flex-wrap: wrap; padding-block: 10px; } .site-header nav { flex-wrap: wrap; gap: 12px; } }
+
+/* Shared account surfaces: concise controls and readable recovery guidance. */
+.account-page { max-width: 780px; margin: clamp(2.5rem, 7vw, 6rem) auto; }
+.account-page h1 { margin: .25rem 0 1rem; font-size: clamp(2.5rem, 5vw, 4rem); line-height: 1.05; letter-spacing: -.055em; }
+.account-page > p { max-width: 64ch; color: var(--muted); line-height: 1.65; }
+.account-page button { min-height: 44px; font-weight: 650; border-radius: 3px; transition: background-color 150ms ease, border-color 150ms ease; }
+.account-page button:not(:disabled):hover { background: #e8edf5; }
+.account-page button:disabled { opacity: .6; }
+.account-form { margin-top: 1rem; gap: .55rem; }
+.account-form label { font-size: .9rem; font-weight: 650; }
+.account-form input { min-height: 46px; background: white; color: var(--ink); border-radius: 3px; }
+.account-page [role=alert] { border-left: 3px solid #a34228; padding: .65rem .85rem; background: #f8eae5; color: #722b1b; }
+.account-page [role=status] { border-left: 3px solid #29705a; padding: .65rem .85rem; background: #eaf4ee; color: #1a5742; }
+.workspace-list li { padding-block: 1.2rem; }
+.workspace-list a { font-size: 1.08rem; text-decoration-thickness: 1px; }
+@media (max-width: 600px) { .site-header nav { row-gap: .5rem; } .account-page { margin-block: 2.5rem; } }
+.auth-page { max-width: 1150px; }
+.auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(2rem, 7vw, 7rem); align-items: start; }
+.auth-intro > p:not(.auth-eyebrow), .auth-panel > p { color: var(--muted); line-height: 1.6; }
+.auth-eyebrow, .progress-kicker, .public-page-intro > p.public-eyebrow { margin: 0 0 1rem; color: var(--rust); font: 500 .75rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.auth-panel { padding: clamp(1.25rem, 3vw, 2rem); background: #fff; border: 1px solid var(--line); border-top: 3px solid var(--rust); }
+.auth-panel h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.03em; }
+.auth-panel .account-form { max-width: none; }
+.auth-panel .auth-google-button, .auth-panel .auth-submit-button { width: 100%; }
+.auth-panel .auth-submit-button { background: var(--action); border-color: var(--action); color: white; }
+.auth-panel .auth-submit-button:not(:disabled):hover { background: #213f7a; }
+.auth-divider { display: flex; align-items: center; gap: .75rem; margin: 1.35rem 0; color: var(--muted); font-size: .8rem; }
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-help { margin: 0 0 .5rem; color: var(--muted); font-size: .85rem; }
+.progress-intro > p:not(.progress-kicker) { max-width: 58ch; color: var(--muted); line-height: 1.65; }
+.progress-browse { display: inline-block; margin-top: .5rem; font-weight: 650; }
+.progress-saved { margin-top: 2.5rem; }
+.progress-section-heading { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.progress-section-heading h2 { margin: 0; font-size: 1.25rem; }
+.progress-section-heading span { color: var(--muted); font-size: .85rem; }
+@media (max-width: 700px) { .auth-layout { grid-template-columns: 1fr; gap: 1.5rem; } }
+
+.hunt-mark { flex: none; color: var(--rust); }
