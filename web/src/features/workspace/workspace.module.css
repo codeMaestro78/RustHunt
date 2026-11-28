@@ -135,3 +135,13 @@
 .persistence summary { cursor: pointer; color: var(--action); }
 .persistence details button { margin: 6px 6px 0 0; }
 .remoteFiles { max-height: 240px; overflow: auto; white-space: pre-wrap; background: white; border: 1px solid var(--line); padding: 10px; }
+
+/* Keep the workbench dense while making file and panel boundaries easier to scan. */
+.briefBody { line-height: 1.6; }
+.file { font-size: 11px; line-height: 1.45; }
+.editorTitle { background: #172438; }
+.consoleHeader { background: #172438; }
+.utility, .primary { transition: background-color 150ms ease, border-color 150ms ease; }
+@media (prefers-reduced-motion: reduce) { .utility, .primary { transition: none; } }
+
+.editorNotice { position: absolute; z-index: 2; bottom: .5rem; right: .5rem; max-width: min(28rem, 90%); margin: 0; padding: .5rem .7rem; border: 1px solid #aec0dd; background: #1d2c43; color: #fff; font-size: .8rem; }
