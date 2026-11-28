@@ -1,0 +1,12 @@
+id = "advanced/10-lease-registry"
+title = "Fenced worker lease registry"
+level = "advanced"
+minutes = 150
+bugs = 3
+prerequisites = ["advanced/02-async-job-queue", "advanced/09-event-projection"]
+concepts = ["trait-based clocks", "lease expiry", "fencing tokens", "shared state", "checked arithmetic"]
+objectives = ["Prove lease boundaries and stale-owner handling with a controlled clock.", "Test fencing and resource limits without timing-dependent sleeps."]
+
+[starter]
+kind = "tests"
+failures = ["deadline_boundary", "reacquired_resource", "overflowing_deadline"]

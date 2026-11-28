@@ -1,0 +1,4 @@
+partition sequence account delta
+orders 1 warehouse 12
+orders 2 warehouse -5
+returns 1 warehouse 2

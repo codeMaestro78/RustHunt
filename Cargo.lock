@@ -126,6 +126,10 @@ name = "rf-error-handling"
 version = "0.1.0"
 
 [[package]]
+name = "rf-event-projection"
+version = "0.1.0"
+
+[[package]]
 name = "rf-expense-tracker"
 version = "0.1.0"
 
@@ -163,6 +167,10 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
+
+[[package]]
+name = "rf-lease-registry"
+version = "0.1.0"
 
 [[package]]
 name = "rf-lifetime-bugs"
