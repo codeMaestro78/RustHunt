@@ -1,0 +1,12 @@
+id = "fundamentals/15-modules"
+title = "Shipping receipt modules"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/03-functions", "fundamentals/09-structs"]
+concepts = ["module paths", "item visibility", "public API design"]
+objectives = ["Follow the call across sibling modules and audit the API boundary."]
+
+[starter]
+kind = "compiler"
+code = "E0603"

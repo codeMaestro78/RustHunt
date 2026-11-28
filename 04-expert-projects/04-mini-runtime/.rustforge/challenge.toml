@@ -1,0 +1,12 @@
+id = "expert/04-mini-runtime"
+title = "Manual future executor"
+level = "expert"
+minutes = 120
+bugs = 2
+prerequisites = ["fundamentals/07-references", "advanced/02-async-job-queue"]
+concepts = ["Future::poll", "Pin", "Waker", "Arc", "atomic readiness"]
+objectives = ["Trace the readiness transitions when a future wakes itself while polling and when an external handle wakes it later."]
+
+[starter]
+kind = "tests"
+failures = ["cooperative_yield", "externally_signaled_input"]

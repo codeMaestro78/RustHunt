@@ -1,0 +1,12 @@
+id = "fundamentals/11-pattern-matching"
+title = "Locker pickup instructions"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/04-control-flow", "fundamentals/10-enums"]
+concepts = ["tuple patterns", "match guards", "pattern ordering"]
+objectives = ["Read overlapping patterns and verify each row of a decision table."]
+
+[starter]
+kind = "tests"
+failures = ["boundary_case"]

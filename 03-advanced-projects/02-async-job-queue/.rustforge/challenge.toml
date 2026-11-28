@@ -1,0 +1,12 @@
+id = "advanced/02-async-job-queue"
+title = "Bounded Tokio job queue"
+level = "advanced"
+minutes = 90
+bugs = 2
+prerequisites = ["fundamentals/14-error-handling", "intermediate/07-task-scheduler"]
+concepts = ["Tokio mpsc", "oneshot replies", "backpressure", "async cancellation", "graceful drain"]
+objectives = ["Prove queue capacity and receiver cancellation behavior with staged inputs and no sleeps."]
+
+[starter]
+kind = "tests"
+failures = ["queue_at_capacity", "client_disconnect_during_batch"]

@@ -1,0 +1,12 @@
+id = "fundamentals/01-variables-and-mutability"
+title = "Warehouse stock adjustment"
+level = "fundamentals"
+minutes = 15
+bugs = 1
+prerequisites = []
+concepts = ["immutable bindings", "mutable bindings", "accumulation"]
+objectives = ["Trace a value across assignments and explain which binding needs to change."]
+
+[starter]
+kind = "compiler"
+code = "E0384"

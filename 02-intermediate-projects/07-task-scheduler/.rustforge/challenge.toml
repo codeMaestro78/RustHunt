@@ -1,0 +1,12 @@
+id = "intermediate/07-task-scheduler"
+title = "Deterministic task scheduler"
+level = "intermediate"
+minutes = 65
+bugs = 2
+prerequisites = ["fundamentals/10-enums", "fundamentals/12-collections", "beginner/01-calculator"]
+concepts = ["BinaryHeap", "tuple ordering", "stable ties", "lazy cancellation"]
+objectives = ["Explain the difference between a canceled heap entry, an empty queue, and a queue with only future work."]
+
+[starter]
+kind = "tests"
+failures = ["batch_at_shift_start", "revised_dispatch"]

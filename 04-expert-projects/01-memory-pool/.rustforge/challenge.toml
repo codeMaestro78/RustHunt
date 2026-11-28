@@ -1,0 +1,12 @@
+id = "expert/01-memory-pool"
+title = "Generational memory pool"
+level = "expert"
+minutes = 105
+bugs = 2
+prerequisites = ["fundamentals/06-borrowing", "fundamentals/07-references", "intermediate/05-in-memory-cache"]
+concepts = ["generational handles", "slot reuse", "free-list invariants", "resource lifetime"]
+objectives = ["Prove that simultaneous live allocations occupy distinct slots and that a reused slot rejects stale handles."]
+
+[starter]
+kind = "tests"
+failures = ["active_handles", "slot_reuse"]

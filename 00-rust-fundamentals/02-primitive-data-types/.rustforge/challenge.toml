@@ -1,0 +1,12 @@
+id = "fundamentals/02-primitive-data-types"
+title = "Weather station readings"
+level = "fundamentals"
+minutes = 20
+bugs = 1
+prerequisites = []
+concepts = ["signed integers", "floating-point division", "numeric conversions"]
+objectives = ["Trace operand types through a calculation and explain where precision is lost."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example"]

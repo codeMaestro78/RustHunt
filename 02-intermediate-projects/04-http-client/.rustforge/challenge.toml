@@ -1,0 +1,12 @@
+id = "intermediate/04-http-client"
+title = "Loopback HTTP response client"
+level = "intermediate"
+minutes = 85
+bugs = 2
+prerequisites = ["fundamentals/08-slices", "fundamentals/13-strings", "fundamentals/14-error-handling", "beginner/06-file-reader"]
+concepts = ["TcpStream", "buffered I/O", "short reads", "typed framing errors"]
+objectives = ["Reproduce differences between contiguous fixture input and segmented transport reads."]
+
+[starter]
+kind = "tests"
+failures = ["response_over_multiple_reads", "alternate_header_spelling"]

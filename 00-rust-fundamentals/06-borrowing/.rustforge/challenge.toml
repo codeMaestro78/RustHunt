@@ -1,0 +1,12 @@
+id = "fundamentals/06-borrowing"
+title = "Packing list update"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/05-ownership"]
+concepts = ["shared borrowing", "exclusive borrowing", "borrow duration"]
+objectives = ["Identify how long a shared borrow is used across a collection mutation."]
+
+[starter]
+kind = "compiler"
+code = "E0502"

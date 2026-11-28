@@ -1,0 +1,12 @@
+id = "advanced/05-file-system-watcher"
+title = "Snapshot file system watcher"
+level = "advanced"
+minutes = 90
+bugs = 2
+prerequisites = ["fundamentals/12-collections", "beginner/06-file-reader", "intermediate/05-in-memory-cache"]
+concepts = ["file system snapshots", "fingerprints", "PathBuf", "deterministic change detection"]
+objectives = ["Compare complete snapshots and reproduce edits that timestamps or lengths alone can miss."]
+
+[starter]
+kind = "tests"
+failures = ["deployment_refresh", "replaced_artifact"]

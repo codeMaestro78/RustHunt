@@ -1,0 +1,12 @@
+id = "advanced/08-rate-limiting-service"
+title = "Concurrent fixed-window rate limiter"
+level = "advanced"
+minutes = 105
+bugs = 2
+prerequisites = ["fundamentals/09-structs", "fundamentals/12-collections", "intermediate/05-in-memory-cache"]
+concepts = ["Mutex", "read-modify-write", "borrowed pending requests", "barrier synchronization"]
+objectives = ["Construct a schedule in which two callers observe one remaining admission before either commits."]
+
+[starter]
+kind = "tests"
+failures = ["simultaneous_preflights", "request_at_rollover"]

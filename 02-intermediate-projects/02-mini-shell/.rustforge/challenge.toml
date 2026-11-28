@@ -1,0 +1,12 @@
+id = "intermediate/02-mini-shell"
+title = "Pipeline mini shell"
+level = "intermediate"
+minutes = 75
+bugs = 2
+prerequisites = ["fundamentals/13-strings", "fundamentals/15-modules", "beginner/01-calculator"]
+concepts = ["lexical state", "quoted words", "pipeline data flow", "Result propagation"]
+objectives = ["Separate tokenization failures from execution failures in an in-process pipeline."]
+
+[starter]
+kind = "tests"
+failures = ["delimiter_in_literal", "report_pipeline"]

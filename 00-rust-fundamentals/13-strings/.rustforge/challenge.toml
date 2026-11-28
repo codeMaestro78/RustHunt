@@ -1,0 +1,12 @@
+id = "fundamentals/13-strings"
+title = "Station display name"
+level = "fundamentals"
+minutes = 30
+bugs = 1
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/08-slices"]
+concepts = ["UTF-8", "byte boundaries", "Unicode scalar values"]
+objectives = ["Reproduce a Unicode boundary panic and explain how character counts relate to byte offsets."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example"]

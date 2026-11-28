@@ -1,0 +1,12 @@
+id = "intermediate/06-log-analyzer"
+title = "Borrowed incident log analyzer"
+level = "intermediate"
+minutes = 65
+bugs = 2
+prerequisites = ["fundamentals/07-references", "fundamentals/12-collections", "fundamentals/14-error-handling", "beginner/04-word-counter"]
+concepts = ["borrowed records", "timestamp filtering", "ordered maps", "aggregate invariants"]
+objectives = ["Follow unsorted events through an inclusive time window and grouped summary."]
+
+[starter]
+kind = "tests"
+failures = ["incident_window", "incident_summary"]

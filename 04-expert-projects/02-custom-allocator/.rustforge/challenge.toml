@@ -1,0 +1,12 @@
+id = "expert/02-custom-allocator"
+title = "Layout-aware byte arena allocator"
+level = "expert"
+minutes = 145
+bugs = 2
+prerequisites = ["fundamentals/08-slices", "expert/01-memory-pool", "bug-hunting/08-memory-bugs"]
+concepts = ["std::alloc::Layout", "alignment", "span splitting and merging", "allocation lifetimes"]
+objectives = ["Check that each allocation respects its layout and that released adjacent spans can satisfy larger requests."]
+
+[starter]
+kind = "tests"
+failures = ["mixed_layout_workload", "recycling_page_space"]

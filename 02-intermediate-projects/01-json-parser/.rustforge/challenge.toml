@@ -1,0 +1,12 @@
+id = "intermediate/01-json-parser"
+title = "Recursive JSON configuration parser"
+level = "intermediate"
+minutes = 80
+bugs = 2
+prerequisites = ["fundamentals/08-slices", "fundamentals/11-pattern-matching", "fundamentals/13-strings", "fundamentals/14-error-handling", "beginner/08-student-record-manager"]
+concepts = ["recursive descent", "input cursors", "map policies", "scalar decoding"]
+objectives = ["Investigate document boundaries and duplicate object key handling."]
+
+[starter]
+kind = "tests"
+failures = ["merged_configuration", "import_record_boundary"]

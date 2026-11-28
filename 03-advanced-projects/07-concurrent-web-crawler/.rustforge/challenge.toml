@@ -1,0 +1,12 @@
+id = "advanced/07-concurrent-web-crawler"
+title = "Concurrent crawler over a fixture site"
+level = "advanced"
+minutes = 115
+bugs = 2
+prerequisites = ["fundamentals/12-collections", "advanced/02-async-job-queue", "intermediate/07-task-scheduler"]
+concepts = ["JoinSet", "bounded parallelism", "async fetch traits", "frontier deduplication"]
+objectives = ["Track discovered, scheduled, and finished pages separately as workers traverse an overlapping graph."]
+
+[starter]
+kind = "tests"
+failures = ["mirror_links", "shallow_inventory"]

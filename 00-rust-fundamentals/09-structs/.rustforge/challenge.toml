@@ -1,0 +1,12 @@
+id = "fundamentals/09-structs"
+title = "Library loan renewal"
+level = "fundamentals"
+minutes = 25
+bugs = 1
+prerequisites = ["fundamentals/01-variables-and-mutability", "fundamentals/03-functions"]
+concepts = ["struct invariants", "methods", "mutable self"]
+objectives = ["Check the relationship between method return values and struct state after each call."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example", "boundary_case"]

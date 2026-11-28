@@ -1,0 +1,2 @@
+[{"Set":{"key":"canary","value":"v12"}},{"Set":{"key":"stable","value":"v11"}}]
+[{"Delete":{"key":"canary"}},{"Set":{"key":"stable","value":"v12"}}]

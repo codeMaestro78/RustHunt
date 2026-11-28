@@ -1,0 +1,12 @@
+id = "beginner/01-calculator"
+title = "CLI calculator"
+level = "beginner"
+minutes = 35
+bugs = 2
+prerequisites = ["fundamentals/02-primitive-data-types", "fundamentals/03-functions", "fundamentals/14-error-handling"]
+concepts = ["command-line arguments", "checked arithmetic", "typed errors"]
+objectives = ["Trace tokens through parsing and execution, then separate invalid arithmetic inputs from range errors."]
+
+[starter]
+kind = "tests"
+failures = ["invoice_adjustment", "arithmetic_limits"]

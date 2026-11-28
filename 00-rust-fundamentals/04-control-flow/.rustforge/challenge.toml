@@ -1,0 +1,12 @@
+id = "fundamentals/04-control-flow"
+title = "Support ticket routing"
+level = "fundamentals"
+minutes = 20
+bugs = 2
+prerequisites = []
+concepts = ["if and else", "boolean conditions", "boundary values"]
+objectives = ["Build a decision table and confirm which branch wins for overlapping conditions."]
+
+[starter]
+kind = "tests"
+failures = ["operational_example", "boundary_case"]
