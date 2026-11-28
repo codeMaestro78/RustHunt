@@ -1,0 +1,16 @@
+{
+  "id": "fundamentals/01-variables-and-mutability",
+  "version": "3bca2162545cf7ae40b41eabe6786ac7f296405d62800aec9527c9ade9616bc3",
+  "package": "rf-variables-and-mutability",
+  "toolchain": "1.89.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "editable": [
+    "src/main.rs",
+    "src/lib.rs"
+  ],
+  "runArguments": [],
+  "starter": {
+    "kind": "compiler",
+    "code": "E0384"
+  }
+}
