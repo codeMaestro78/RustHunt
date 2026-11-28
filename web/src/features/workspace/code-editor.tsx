@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type * as Monaco from "monaco-editor";
 import styles from "./workspace.module.css";
 
@@ -35,6 +35,8 @@ export default function CodeEditor(props: Props) {
   const positions = useRef(new Map<string, Monaco.editor.ICodeEditorViewState>());
   const active = useRef("");
   const syncing = useRef(false);
+  const fallbackSelection = useRef<{ start: number; end: number } | null>(null);
+  const fallbackViews = useRef(new Map<string, { start: number; end: number; top: number; left: number }>());
   const callback = useRef(props.onChange);
 
   useEffect(() => {
@@ -94,6 +96,9 @@ export default function CodeEditor(props: Props) {
           if (value !== undefined) callback.current(value);
         }
       });
+      if (fallback.current && document.activeElement === fallback.current) {
+        fallbackSelection.current = { start: fallback.current.selectionStart, end: fallback.current.selectionEnd };
+      }
       setEditorGeneration((generation) => generation + 1);
       setStatus("ready");
     }).catch(() => {
@@ -102,6 +107,7 @@ export default function CodeEditor(props: Props) {
 
     return () => {
       cancelled = true;
+      setStatus("loading");
       listener?.dispose();
       editor.current?.dispose();
       editor.current = null;
@@ -135,6 +141,14 @@ export default function CodeEditor(props: Props) {
       }
       if (model.getValue() !== props.text) model.setValue(props.text);
       instance.updateOptions({ readOnly: props.readOnly, ariaLabel: `Source editor, ${props.path}` });
+      if (fallbackSelection.current) {
+        const { start, end } = fallbackSelection.current;
+        fallbackSelection.current = null;
+        const from = model.getPositionAt(start);
+        const to = model.getPositionAt(end);
+        instance.setSelection(new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column));
+        instance.focus();
+      }
     } finally {
       syncing.current = false;
     }
@@ -159,8 +173,28 @@ export default function CodeEditor(props: Props) {
   }, [desktop, props.jump, status]);
 
   const useFallback = !desktop || status !== "ready";
+
+  useLayoutEffect(() => {
+    const field = fallback.current;
+    if (!useFallback || !field) return;
+    const view = fallbackViews.current.get(props.modelKey);
+    field.setSelectionRange(view?.start ?? 0, view?.end ?? 0);
+    field.scrollTop = view?.top ?? 0;
+    field.scrollLeft = view?.left ?? 0;
+    const numbers = field.previousElementSibling;
+    if (numbers) numbers.scrollTop = field.scrollTop;
+  }, [props.modelKey, useFallback]);
+
+  function rememberFallbackView(field: HTMLTextAreaElement) {
+    fallbackViews.current.set(props.modelKey, {
+      start: field.selectionStart, end: field.selectionEnd,
+      top: field.scrollTop, left: field.scrollLeft,
+    });
+  }
+
   return (
     <div className={styles.editorSurface}>
+      {desktop && status === "fallback" && <p className={styles.editorNotice} role="status">The enhanced editor could not load. You can continue editing in the plain text editor.</p>}
       {desktop && (
         <div
           ref={host}
@@ -189,9 +223,12 @@ export default function CodeEditor(props: Props) {
             disabled={!hydrated}
             readOnly={props.readOnly}
             onScroll={(event) => {
+              rememberFallbackView(event.currentTarget);
               const numbers = event.currentTarget.previousElementSibling;
               if (numbers) numbers.scrollTop = event.currentTarget.scrollTop;
             }}
+            onSelect={(event) => rememberFallbackView(event.currentTarget)}
+            onBlur={(event) => rememberFallbackView(event.currentTarget)}
             onChange={(event) => props.onChange(event.target.value)}
           />
         </div>
