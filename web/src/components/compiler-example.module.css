@@ -1,0 +1,255 @@
+.panel {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--editor-text, #e7edf7);
+  background: var(--editor, #121b2b);
+  border: 1px solid var(--dark-line, #32415a);
+  border-radius: 9px;
+}
+
+.header,
+.outputHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  padding-inline: 18px;
+}
+
+.header {
+  min-height: 60px;
+  border-bottom: 1px solid var(--dark-line, #32415a);
+}
+
+.file {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+
+.fileIcon {
+  flex: none;
+  color: #a8beec;
+  font-weight: 600;
+}
+
+.playButton {
+  flex: none;
+  min-height: 38px;
+  color: #eef3ff;
+  background: #243754;
+  border: 1px solid #50678c;
+  border-radius: 5px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.playButton:hover {
+  background: #314a70;
+}
+
+.source {
+  overflow-x: auto;
+  margin: 0;
+  padding-block: 20px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: clamp(11px, 1.2vw, 14px);
+  line-height: 1.8;
+}
+
+.code {
+  display: block;
+  min-width: max-content;
+  font: inherit;
+}
+
+.sourceRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.3em 1fr;
+  min-height: 1.8em;
+  isolation: isolate;
+}
+
+.sourceRow[data-diagnostic] {
+  box-shadow: inset 2px 0 #f8c879;
+  background: #2e2d30;
+}
+
+.sourceRow[data-diagnostic]::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background: #665137;
+  opacity: 0;
+  animation: source-focus 180ms 110ms ease-out backwards;
+}
+
+@keyframes source-focus {
+  from { opacity: .8; }
+  to { opacity: 0; }
+}
+
+.lineNumber {
+  color: #95a7c4;
+  text-align: center;
+  user-select: none;
+}
+
+.lineText {
+  padding-inline-end: 16px;
+}
+
+.keyword {
+  color: #b2c8ff;
+}
+
+.binding {
+  color: #f8d498;
+}
+
+.span {
+  text-decoration: underline dotted #f8c879;
+  text-underline-offset: 4px;
+}
+
+.output {
+  border-top: 1px solid var(--dark-line, #32415a);
+  background: #182337;
+}
+
+.outputHeader {
+  min-height: 37px;
+  border-bottom: 1px solid var(--dark-line, #32415a);
+  color: #a7b8d3;
+  font-size: 11px;
+}
+
+.outputHeader code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.result {
+  display: grid;
+  min-height: 78px;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.empty {
+  margin: 0 6px;
+  color: #bac9e1;
+  font-size: 13px;
+}
+
+.revealed {
+  animation: result-reveal 150ms ease-out both;
+}
+
+@keyframes result-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.jump {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  color: #eff3fc;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jump:hover {
+  background: #24344e;
+}
+
+.jump strong {
+  color: #ffcf8f;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.location {
+  align-self: center;
+  color: #b4c9ff;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.playButton:focus-visible,
+.jump:focus-visible {
+  outline: 2px solid var(--focus, #9cb9ff);
+  outline-offset: 3px;
+}
+
+.sourceRow:focus {
+  outline: 2px solid var(--focus, #9cb9ff);
+  outline-offset: -2px;
+}
+
+.source:focus-visible {
+  outline: 2px solid var(--focus, #9cb9ff);
+  outline-offset: -2px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revealed,
+  .sourceRow[data-diagnostic]::before {
+    animation: none;
+  }
+
+  .playButton {
+    transition: none;
+  }
+}
+
+:global([data-motion="reduced"]) .revealed,
+:global([data-motion="reduced"]) .sourceRow[data-diagnostic]::before {
+  animation: none;
+}
+
+:global([data-motion="reduced"]) .playButton {
+  transition: none;
+}
+
+@media (max-width: 420px) {
+  .header,
+  .outputHeader {
+    padding-inline: 12px;
+  }
+
+  .sourceRow {
+    grid-template-columns: 2.7em 1fr;
+  }
+}
