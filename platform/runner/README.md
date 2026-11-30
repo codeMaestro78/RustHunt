@@ -5,7 +5,7 @@ remain disabled. The separate `--staging-worker` mode requires an explicitly
 registered host, a dedicated staging database and a restricted worker role.
 It must only be configured on a qualified dedicated host.
 
-The runner contains only two embedded, byte-pinned catalog releases, not all 52
+The runner contains only two embedded, byte-pinned catalog releases, out of the 54
 workspace challenges. A Linux/amd64 dedicated worker and
 a trusted local Docker daemon are required; do not expose its socket to learners.
 The daemon must register the genuine gVisor `runsc` runtime under `runsc`, with

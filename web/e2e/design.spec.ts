@@ -312,7 +312,7 @@ test("learning paths link to real catalog filters and starter challenges", async
   await page.goto("/learn");
   await expect(page.getByRole("heading", { name: "Build your debugging practice." })).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await expect(page.getByText("Challenge completion is not tracked yet.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Progress stays in this browser.", { exact: false })).toBeVisible();
   await page.getByRole("link", { name: "Explore advanced" }).click();
   await expect(page).toHaveURL(/level=advanced/);
   await expect(page.getByRole("combobox", { name: "Level" })).toHaveValue("advanced");

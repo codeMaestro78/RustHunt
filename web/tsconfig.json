@@ -37,7 +37,9 @@
     "test-results/account-next/types/**/*.ts",
     "test-results/account-next/dev/types/**/*.ts",
     "test-results/persistence-next/types/**/*.ts",
-    "test-results/persistence-next/dev/types/**/*.ts"
+    "test-results/persistence-next/dev/types/**/*.ts",
+    "test-results/interview-next/types/**/*.ts",
+    "test-results/interview-next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

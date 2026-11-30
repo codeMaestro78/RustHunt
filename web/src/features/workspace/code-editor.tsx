@@ -14,7 +14,8 @@ type Props = {
   onChange: (text: string) => void;
 };
 
-const desktopQuery = "(min-width: 800px) and (pointer: fine)";
+// Match the layout breakpoint that makes the editor exit button visible.
+const desktopQuery = "(min-width: 900px) and (pointer: fine)";
 const subscribeHydration = () => () => {};
 function subscribe(notify: () => void) {
   const query = window.matchMedia(desktopQuery);

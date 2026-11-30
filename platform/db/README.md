@@ -179,18 +179,14 @@ verifies each session through the provider's user endpoint.
 
 Interview tests use separate ports 3423/3424 and isolated artifacts. Point
 `RUSTFORGE_TEST_DATABASE_URL` and `RUSTFORGE_TEST_DATABASE_ADMIN_URL` only at
-the app role and administrator of an isolated test database with both migrations
-applied. The administrator is used solely to seed active rows because actual
-start intentionally fails closed. To avoid sharing Next.js build artifacts
-with other tests, prepare a separate copied test app:
+the app role and administrator of an isolated test database with migrations
+001, 002, and 005 applied. The administrator is used solely to seed active rows because actual
+start intentionally fails closed. The test runs the current web source with
+a separate Next.js artifact directory.
 
 ```sh
 cd web
-mkdir -p ../platform/db/.interview-test-app
-cp -r src package.json tsconfig.json next.config.ts ../platform/db/.interview-test-app/
-ln -s "$PWD/node_modules" ../platform/db/.interview-test-app/node_modules
 RUSTFORGE_TEST_DATABASE_URL="..." RUSTFORGE_TEST_DATABASE_ADMIN_URL="..." npx playwright test -c playwright.interviews.config.ts
 ```
 
-Remove the copied test app after testing. Never use a real provider or a
-production database for these fixtures.
+Use a local fake provider and a disposable database for these fixtures.
