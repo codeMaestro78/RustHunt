@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 
 const warehouse = "/workspaces/fundamentals/01-variables-and-mutability";
 const borrowing = "/workspaces/fundamentals/06-borrowing";
@@ -70,6 +70,30 @@ test("the editor and regression control fit within a 320px workspace", async ({ 
   }
   await addTest.click();
   await expect(source.getByRole("textbox", { name: "Test file name" })).toBeVisible();
+});
+
+test.describe("touch workspace", () => {
+  const { viewport, deviceScaleFactor, hasTouch, isMobile, userAgent } = devices["iPhone 13"];
+  test.use({ viewport, deviceScaleFactor, hasTouch, isMobile, userAgent });
+
+  test("keeps touch inputs readable and retains edits across panel switches", async ({ page }) => {
+    await page.goto(warehouse);
+    const editor = page.getByRole("textbox", { name: "Source editor, src/lib.rs" });
+    const panels = page.getByRole("navigation", { name: "Workspace panels" });
+    await expect.poll(() => editor.evaluate((input) => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
+    await editor.tap();
+    await expect(editor).toBeFocused();
+    const marker = "\n// touch draft";
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(marker);
+    await panels.getByRole("button", { name: "Journal" }).tap();
+    const notes = page.getByRole("textbox", { name: "Investigation notes" });
+    await expect.poll(() => notes.evaluate((input) => parseFloat(getComputedStyle(input).fontSize))).toBeGreaterThanOrEqual(16);
+    await panels.getByRole("button", { name: "Code" }).tap();
+    await expect(editor).toHaveValue(/\/\/ touch draft/);
+    await page.reload();
+    await expect(editor).toHaveValue(/\/\/ touch draft/);
+  });
 });
 
 test("learning path disclosure and feedback respect reduced motion", async ({ page }) => {

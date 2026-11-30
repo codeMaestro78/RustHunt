@@ -65,6 +65,8 @@ specific borrow or binding and reproduce a logic failure with a focused test.
 | [Bounded topic message broker](../03-advanced-projects/06-message-broker/README.md) | 06, 12, Job queue | 90 min |
 | [Concurrent crawler over a fixture site](../03-advanced-projects/07-concurrent-web-crawler/README.md) | 12, Job queue, Task scheduler | 115 min |
 | [Concurrent fixed-window rate limiter](../03-advanced-projects/08-rate-limiting-service/README.md) | 09, 12, TTL cache | 105 min |
+| [Recoverable event projection](../03-advanced-projects/09-event-projection/README.md) | Journaled database, Quorum cache | 150 min |
+| [Fenced worker lease registry](../03-advanced-projects/10-lease-registry/README.md) | Job queue, Event projection | 150 min |
 
 ## Level 4 · Expert projects
 

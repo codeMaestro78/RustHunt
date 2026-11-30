@@ -1,3 +1,4 @@
+import { consumeSignInReturn } from "@/server/sign-in-return";
 import { authClient } from "@/server/auth";
 import { ApiError, appOrigin, errorResponse } from "@/server/http";
 
@@ -12,9 +13,10 @@ export async function GET(request: Request) {
     const client = await authClient();
     const { error } = await client.auth.exchangeCodeForSession(codes[0]);
     if (error) throw new ApiError(401, "invalid_session", "Sign-in link is invalid or expired.");
+    const target = await consumeSignInReturn();
     return new Response(null, {
       status: 303,
-      headers: { Location: `${appOrigin()}/`, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+      headers: { Location: `${appOrigin()}${target}`, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
     });
   } catch (error) {
     return errorResponse(error);

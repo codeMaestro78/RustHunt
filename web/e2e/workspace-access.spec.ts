@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { Client } from "pg";
 import { expect, request, test } from "@playwright/test";
 
 // This local fake implements the provider boundary only in the test process.
@@ -23,6 +24,9 @@ test.beforeAll(async () => {
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
     res.setHeader("Content-Type", "application/json");
     const send = (status: number, data: object) => { res.statusCode = status; res.end(JSON.stringify(data)); };
+    if (req.url?.startsWith("/auth/v1/otp") && body.email === "limited@example.test") {
+      return send(429, { code: "over_email_send_rate_limit", message: "Provider-specific diagnostic" });
+    }
     if (req.url?.startsWith("/auth/v1/otp") && users[body.email]) {
       challenges.set(body.email, body.code_challenge);
       return send(200, {});
@@ -57,14 +61,21 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   const a = await request.newContext({ baseURL: origin });
   const b = await request.newContext({ baseURL: origin });
   const anonymous = await request.newContext({ baseURL: origin });
+  const providerLimited = await anonymous.post("/api/auth/sign-in", {
+    headers: { Origin: origin }, data: { email: "limited@example.test" },
+  });
+  expect(providerLimited.status()).toBe(429);
+  expect((await providerLimited.json()).error.code).toBe("sign_in_provider_limit");
   expect((await (await anonymous.get("/api/auth/session")).json()).signedIn).toBe(false);
   expect((await anonymous.get("/api/workspaces/11111111-1111-4111-8111-111111111111")).status()).toBe(401);
   expect((await anonymous.get("/api/workspaces")).status()).toBe(401);
   for (const [client, email] of [[a, "a@example.test"], [b, "b@example.test"]] as const) {
-    const login = await client.post("/api/auth/sign-in", { headers: { Origin: origin }, data: { email } });
+    const target = email === "a@example.test" ? "/workspaces/fundamentals/01-variables-and-mutability" : "//example.invalid";
+    const login = await client.post(`/api/auth/sign-in?next=${encodeURIComponent(target)}`, { headers: { Origin: origin }, data: { email } });
     expect(login.status(), await login.text()).toBe(200);
     const callback = await client.get(`/api/auth/callback?code=${encodeURIComponent(email)}`, { maxRedirects: 0 });
     expect(callback.status(), await callback.text()).toBe(303);
+    expect(callback.headers()["location"]).toBe(origin + (target.startsWith("//") ? "/progress" : target));
   }
   const session = await a.get("/api/auth/session");
   expect((await session.json()).signedIn).toBe(true);
@@ -77,6 +88,11 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   expect(workspace.files).toEqual({});
   expect(workspace.journal).toBe("");
   expect(workspace.hintsRevealed).toBe(0);
+  const unchanged = await a.put(`/api/workspaces/${workspace.id}/draft`, {
+    headers: { Origin: origin }, data: { expectedHead: workspace.head, files: {} },
+  });
+  expect(unchanged.status()).toBe(200);
+  expect((await unchanged.json()).workspace.head).toBe(workspace.head);
   const listing = await a.get("/api/workspaces");
   expect(listing.headers()["cache-control"]).toContain("no-store");
   expect((await listing.json()).workspaces).toEqual([expect.objectContaining({
@@ -161,6 +177,22 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   });
   expect(tooLarge.status()).toBe(413);
   expect((await tooLarge.json()).error.message).toBe("File overlay exceeds 256 KiB.");
+  expect((await (await a.get(`/api/workspaces/${workspace.id}`)).json()).workspace.head).toBe(escapedWorkspace.head);
+  const testDatabase = new URL(process.env.RUSTFORGE_TEST_DATABASE_URL!);
+  expect(["localhost", "127.0.0.1", "[::1]"]).toContain(testDatabase.hostname);
+  const fixture = new Client({ connectionString: testDatabase.href });
+  await fixture.connect();
+  try {
+    await fixture.query(`INSERT INTO rustforge_private.revisions (id, workspace_id, files)
+      SELECT gen_random_uuid(), $1, '{}'::jsonb FROM generate_series(1, 300)`, [workspace.id]);
+  } finally {
+    await fixture.end();
+  }
+  const limited = await a.put(`/api/workspaces/${workspace.id}/draft`, {
+    headers: { Origin: origin }, data: { expectedHead: escapedWorkspace.head, files: { "src/lib.rs": "next attempt" } },
+  });
+  expect(limited.status()).toBe(429);
+  expect((await limited.json()).error.code).toBe("save_limit");
   expect((await (await a.get(`/api/workspaces/${workspace.id}`)).json()).workspace.head).toBe(escapedWorkspace.head);
   expect((await a.post("/api/auth/sign-out", { headers: { Origin: origin } })).status()).toBe(200);
   expect((await (await a.get("/api/auth/session")).json()).signedIn).toBe(false);

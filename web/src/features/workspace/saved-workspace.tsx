@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { signInLink } from "@/lib/sign-in-return";
 import { Download, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Preview } from "@/lib/catalog";
@@ -125,7 +126,7 @@ function SavedRevision({ id }: { id: string }) {
     <main id="main" className="account-page" tabIndex={-1}>
       <h1>Unable to open workspace</h1>
       <p role="alert">{failure.message}</p>
-      {failure.needsSignIn ? <Link href="/sign-in">Sign in</Link> : (
+      {failure.needsSignIn ? <Link href={signInLink(`/saved/${id}`)}>Sign in</Link> : (
         <Button type="button" variant="outline" aria-disabled={retrying}
           onClick={() => {
             if (retrying) return;

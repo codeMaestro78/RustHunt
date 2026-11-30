@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,12 @@ import { failureLabel, levelLabel, levels } from "@/components/public/catalog-ut
 import { getCatalog } from "@/lib/catalog";
 import "../public.css";
 import styles from "./catalog.module.css";
+
+export const metadata: Metadata = {
+  title: "Rust debugging challenges",
+  description: "Find Rust debugging exercises by level, topic, and starter behavior.",
+  alternates: { canonical: "/challenges" },
+};
 
 type SearchParams = Record<string, string | string[] | undefined>;
 

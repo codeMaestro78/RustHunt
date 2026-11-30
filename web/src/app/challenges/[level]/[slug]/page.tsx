@@ -18,7 +18,11 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Params }) {
   const { level, slug } = await params;
   const challenge = getChallenge(`${level}/${slug}`);
-  return challenge ? { title: challenge.title } : {};
+  return challenge ? {
+    title: challenge.title,
+    description: `${challenge.objectives[0]} ${levelLabel(challenge.level)} Rust debugging practice · ${challenge.minutes} min.`,
+    alternates: { canonical: `/challenges/${challenge.id}` },
+  } : {};
 }
 
 export default async function ChallengeDetail({ params }: { params: Params }) {

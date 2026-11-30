@@ -470,3 +470,7 @@
   letter-spacing: .08em;
   text-transform: uppercase;
 }
+
+@media (pointer: coarse) {
+  .catalog-filter input, .catalog-filter select { font-size: max(16px, 1em); }
+}

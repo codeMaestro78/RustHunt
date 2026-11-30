@@ -167,6 +167,10 @@ test("conflict and recovery copies survive refresh and another tab", async ({ pa
   await page.getByRole("button", { name: "Save workspace to account" }).click();
   await expect(page.getByText(/The account revision changed/)).toBeVisible();
   await expect(editor(page)).toHaveValue("my unsynced edit");
+  await page.getByText("Compare browser draft with account files").click();
+  const comparison = page.getByRole("region", { name: "Changes in src/lib.rs" });
+  await expect(comparison).toContainText("my unsynced edit");
+  await expect(comparison).toContainText("remote edit");
   await page.reload();
   await page.getByText(/Recover a local draft/).click();
   const recover = page.getByRole("button", { name: /Recover draft/ });

@@ -26,7 +26,8 @@ export function requireOrigin(request: Request) {
   }
 }
 
-function rejectDuplicates(node: Node) {
+function rejectDuplicates(node: Node, depth = 0) {
+  if (depth > 32) throw new ApiError(400, "invalid_input", "JSON nesting exceeds the supported depth.");
   if (node.type === "object") {
     const seen = new Set<string>();
     for (const property of node.children ?? []) {
@@ -35,7 +36,7 @@ function rejectDuplicates(node: Node) {
       seen.add(key);
     }
   }
-  for (const child of node.children ?? []) rejectDuplicates(child);
+  for (const child of node.children ?? []) rejectDuplicates(child, depth + 1);
 }
 
 export async function readJson(request: Request, limit = 350 * 1024): Promise<unknown> {

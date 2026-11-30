@@ -3,7 +3,7 @@
 RustForge is a local Rust debugging curriculum. Each challenge is a Cargo
 package with an application scenario, a starter defect, observable behavior,
 and a journal for your investigation. The catalog has 15 fundamentals
-exercises, 29 multi-module projects, and eight debugging labs. Follow the
+exercises, 31 multi-module projects, and eight debugging labs. Follow the
 [roadmap](docs/learning-roadmap.md) or pick a track below.
 
 ## First session

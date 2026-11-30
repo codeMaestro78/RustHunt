@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
@@ -62,7 +63,7 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
     expect(concurrent.map((item) => item.code)).toEqual([0, 0]);
     for (const result of concurrent) expect(result.output).not.toContain(appPassword);
     const ledger = await admin.query("SELECT name, checksum FROM rustforge_private.schema_migrations ORDER BY name");
-    expect(ledger.rows.map((row) => row.name)).toEqual(["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql"]);
+    expect(ledger.rows.map((row) => row.name)).toEqual(["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql", "009_revision_retention.sql"]);
 
     const appUrl = new URL(database!);
     appUrl.username = "rustforge_app";
@@ -72,9 +73,19 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
     try {
       await expect(app.query("SELECT id FROM rustforge_private.workspaces LIMIT 1")).resolves.toBeTruthy();
       await expect(app.query("SELECT * FROM rustforge_private.schema_migrations")).rejects.toThrow();
+      await expect(app.query("SELECT * FROM rustforge_private.otp_windows")).rejects.toThrow();
+      await expect(app.query("SELECT rustforge_private.prune_practice_revisions()")).rejects.toThrow(/permission denied/);
+      const slots = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { rows } = await app.query("SELECT rustforge_private.take_otp_slot(repeat('a',64)) AS allowed");
+        slots.push(rows[0].allowed);
+      }
+      expect(slots).toEqual([true, true, true, false, false]);
+
       const privileges = await app.query(`SELECT has_schema_privilege(current_user, 'rustforge_private', 'CREATE') AS can_create,
-        has_table_privilege(current_user, 'rustforge_private.workspaces', 'DELETE') AS can_delete`);
-      expect(privileges.rows[0]).toEqual({ can_create: false, can_delete: false });
+        has_table_privilege(current_user, 'rustforge_private.workspaces', 'DELETE') AS can_delete,
+        has_table_privilege(current_user, 'rustforge_private.revisions', 'DELETE') AS can_delete_revisions`);
+      expect(privileges.rows[0]).toEqual({ can_create: false, can_delete: false, can_delete_revisions: false });
     } finally { await app.end(); }
 
     await admin.query("UPDATE rustforge_private.schema_migrations SET checksum = repeat('0',64) WHERE name = $1", [ledger.rows[0].name]);
@@ -87,5 +98,43 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
       await admin.query("UPDATE rustforge_private.schema_migrations SET checksum = $1 WHERE name = $2",
         [ledger.rows[0].checksum, ledger.rows[0].name]);
     }
+
+    await admin.query(`
+      BEGIN;
+      INSERT INTO rustforge_private.challenge_versions (challenge_id, version, editable_paths, protected_paths)
+        VALUES ('retention', repeat('a',64), '[]', '[]');
+      CREATE TEMP TABLE retention_fixture AS
+        SELECT n, gen_random_uuid() revision_id, workspaces.workspace_id, workspaces.kind, workspaces.owner_id
+        FROM (SELECT gen_random_uuid() workspace_id, gen_random_uuid() owner_id, kind
+          FROM (VALUES ('practice'), ('interview')) cases(kind)) workspaces
+        CROSS JOIN generate_series(1, 15) n;
+      INSERT INTO rustforge_private.workspaces (id, owner_id, challenge_id, version, head)
+        SELECT workspace_id, owner_id, 'retention', repeat('a',64), revision_id
+        FROM retention_fixture WHERE n = 1;
+      INSERT INTO rustforge_private.revisions (id, workspace_id, files, created_at)
+        SELECT revision_id, workspace_id, '{}',
+          CASE WHEN n = 15 THEN now() ELSE now() - make_interval(days => 150 - n) END FROM retention_fixture;
+      INSERT INTO rustforge_private.interviews (id, owner_id, workspace_id, status, started_at,
+        frozen_at, frozen_revision_id, frozen_reason)
+        SELECT gen_random_uuid(), owner_id, workspace_id, 'submitted', now(), now(), revision_id, 'submitted'
+        FROM retention_fixture WHERE kind = 'interview' AND n = 2;
+      INSERT INTO rustforge_private.interview_submissions (interview_id, workspace_id, revision_id, created_at, reason)
+        SELECT id, workspace_id, frozen_revision_id, now(), 'submitted' FROM rustforge_private.interviews;
+      COMMIT;`);
+    expect((await admin.query("SELECT rustforge_private.prune_practice_revisions() AS count")).rows[0].count).toBe(4);
+    await admin.query(await readFile(resolve("../platform/db/migrations/003_runs.sql"), "utf8"));
+    await admin.query(`INSERT INTO rustforge_private.runs (owner_id, request_key, workspace_id, revision_id, challenge_id, version, action)
+      SELECT owner_id, 'retention-fixture', workspace_id, revision_id, 'retention', repeat('a',64), 'check'
+      FROM retention_fixture WHERE kind = 'practice' AND n = 2`);
+    expect((await admin.query("SELECT rustforge_private.prune_practice_revisions() AS count")).rows[0].count).toBe(3);
+    expect((await admin.query("SELECT rustforge_private.prune_practice_revisions(1, false) AS count")).rows[0].count).toBe(1);
+    expect((await admin.query("SELECT rustforge_private.prune_practice_revisions(100, false) AS count")).rows[0].count).toBe(2);
+    expect((await admin.query("SELECT rustforge_private.prune_practice_revisions() AS count")).rows[0].count).toBe(0);
+    const remaining = await admin.query(`SELECT kind, array_agg(n ORDER BY n) AS revisions FROM retention_fixture f
+      JOIN rustforge_private.revisions r ON r.id = f.revision_id GROUP BY kind ORDER BY kind`);
+    expect(remaining.rows).toEqual([
+      { kind: "interview", revisions: Array.from({ length: 15 }, (_, n) => n + 1) },
+      { kind: "practice", revisions: [1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+    ]);
   } finally { await admin.end(); }
 });
