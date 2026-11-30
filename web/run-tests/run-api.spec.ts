@@ -48,7 +48,9 @@ test.beforeAll(async () => {
   });
   await new Promise<void>((resolve) => authServer.listen(3488, "127.0.0.1", resolve));
 
-  if (!process.env.RUSTFORGE_RUN_TEST_ADMIN_URL) return;
+  if (!process.env.RUSTFORGE_RUN_TEST_ADMIN_URL || !process.env.RUSTFORGE_RUN_TEST_APP_URL) {
+    throw new Error("run-api.spec.ts requires RUSTFORGE_RUN_TEST_ADMIN_URL and RUSTFORGE_RUN_TEST_APP_URL pointing at a disposable local database.");
+  }
   admin = new pg.Client({ connectionString: process.env.RUSTFORGE_RUN_TEST_ADMIN_URL });
   await admin.connect();
   // The caller must provide an empty disposable local database. Never point this test at production.
@@ -103,7 +105,6 @@ test("poll and cancel require authentication; cancel also requires the correct o
 });
 
 test("polling and cancellation are owner-scoped and paginated", async () => {
-  test.skip(!process.env.RUSTFORGE_RUN_TEST_ADMIN_URL || !process.env.RUSTFORGE_RUN_TEST_APP_URL, "Requires a disposable local PostgreSQL database.");
   const a = await request.newContext({ baseURL: origin });
   const b = await request.newContext({ baseURL: origin });
   await login(a, "a@example.test");
