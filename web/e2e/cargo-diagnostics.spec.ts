@@ -31,7 +31,7 @@ test("ignores untrusted paths, split UTF-8 offsets, malformed records and duplic
   expect(parseCargoDiagnostics(["not json", wrongPath, split, reversed, valid, valid].join("\n"), { "src/lib.rs": source })).toEqual([{ path: "src/lib.rs", line: 1, column: 3, endLine: 1, endColumn: 4, severity: "error", message: "cannot assign", code: "E0384" }]);
 });
 
-test("actual Cargo diagnostics identify a compiler error and disappear after correction", async () => {
+test("actual Cargo diagnostics identify the broken starter and disappear after correction", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -41,7 +41,7 @@ test("actual Cargo diagnostics identify a compiler error and disappear after cor
     mkdirSync(join(root, "challenge", "src"), { recursive: true });
     writeFileSync(join(root, "Cargo.toml"), '[workspace]\nmembers = ["challenge"]\nresolver = "2"\n');
     writeFileSync(join(root, "challenge", "Cargo.toml"), '[package]\nname = "diagnostic-fixture"\nversion = "0.1.0"\nedition = "2021"\n');
-    const broken = "pub fn reconcile_budget(start: u32) -> u32 {\n    let total = start;\n    let reserved = 4;\n    total += reserved;\n    total\n}\n";
+    const broken = "pub fn final_stock(opening: i32, adjustments: &[i32]) -> i32 {\n    let quantity = opening;\n    for &adjustment in adjustments {\n        quantity += adjustment;\n    }\n    quantity\n}\n";
     const source = join(root, "challenge", "src", "lib.rs");
     writeFileSync(source, broken);
     const run = (action = "check") => spawnSync("cargo", [action, "--offline", "--message-format=json", "-p", "diagnostic-fixture"], { cwd: root, encoding: "utf8", timeout: 30_000 });
@@ -49,14 +49,14 @@ test("actual Cargo diagnostics identify a compiler error and disappear after cor
     expect(first.error).toBeUndefined();
     expect(first.status).not.toBe(0);
     expect(parseCargoDiagnostics(first.stdout, { "src/lib.rs": broken })).toContainEqual(expect.objectContaining({ code: "E0384", path: "src/lib.rs", line: 4 }));
-    const corrected = broken.replace("let total", "let mut total");
+    const corrected = broken.replace("let quantity", "let mut quantity");
     writeFileSync(source, corrected);
     const second = run();
     expect(second.error).toBeUndefined();
     expect(second.status).toBe(0);
     expect(parseCargoDiagnostics(second.stdout, { "src/lib.rs": corrected }).filter((item) => item.severity === "error")).toEqual([]);
     mkdirSync(join(root, "challenge", "tests"));
-    writeFileSync(join(root, "challenge", "tests", "stock.rs"), "#[test] fn sample_case() { assert_eq!(diagnostic_fixture::reconcile_budget(8), 12); }");
+    writeFileSync(join(root, "challenge", "tests", "stock.rs"), "#[test] fn sample_case() { assert_eq!(diagnostic_fixture::final_stock(8, &[-3]), 5); }");
     const tested = run("test");
     expect(tested.error).toBeUndefined();
     expect(tested.status, tested.stderr).toBe(0);

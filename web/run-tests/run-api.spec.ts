@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { expect, request, test } from "@playwright/test";
+import { expect, request, test, type APIRequestContext } from "@playwright/test";
 import pg from "pg";
 
 const origin = "http://127.0.0.1:3487";
@@ -9,6 +10,7 @@ const users: Record<string, string> = {
   "a@example.test": "11111111-1111-4111-8111-111111111111",
   "b@example.test": "22222222-2222-4222-8222-222222222222",
 };
+const challenges = new Map<string, string>();
 const issuedTokens = new Map<string, string>();
 const jwt = (id: string) => {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -19,34 +21,47 @@ let runId = "";
 let admin: pg.Client | undefined;
 
 test.beforeAll(async () => {
-  authServer = createServer((req, res) => {
-    const id = issuedTokens.get(req.headers.authorization?.slice(7) ?? "");
+  authServer = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
     res.setHeader("Content-Type", "application/json");
-    res.statusCode = req.url === "/auth/v1/user" && id ? 200 : 401;
-    res.end(JSON.stringify(res.statusCode === 200 ? { id } : { message: "Invalid token" }));
+    const send = (status: number, data: object) => { res.statusCode = status; res.end(JSON.stringify(data)); };
+    if (req.url?.startsWith("/auth/v1/otp") && users[body.email]) {
+      challenges.set(body.email, body.code_challenge);
+      return send(200, {});
+    }
+    if (req.url?.startsWith("/auth/v1/token?grant_type=pkce")) {
+      const id = users[body.auth_code];
+      const hash = createHash("sha256").update(body.code_verifier ?? "").digest("base64url");
+      if (!id || hash !== challenges.get(body.auth_code)) return send(400, { message: "Invalid code" });
+      challenges.delete(body.auth_code);
+      const token = jwt(id);
+      issuedTokens.set(token, id);
+      return send(200, { access_token: token, refresh_token: "refresh", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id } });
+    }
+    if (req.url === "/auth/v1/user") {
+      const id = issuedTokens.get(req.headers.authorization?.slice(7) ?? "");
+      return id ? send(200, { id }) : send(401, { message: "Invalid token" });
+    }
+    return send(404, { message: "Not found" });
   });
   await new Promise<void>((resolve) => authServer.listen(3488, "127.0.0.1", resolve));
 
-  const adminUrl = process.env.RUSTFORGE_RUN_TEST_ADMIN_URL;
-  const appUrl = process.env.RUSTFORGE_RUN_TEST_APP_URL;
-  if (!adminUrl || !appUrl) return;
-  for (const value of [adminUrl, appUrl]) {
-    const url = new URL(value);
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.pathname !== "/rusthunt_run_api_test" || url.searchParams.has("host")) {
-      throw new Error("Run API tests require the dedicated local rusthunt_run_api_test database.");
-    }
+  if (!process.env.RUSTFORGE_RUN_TEST_ADMIN_URL || !process.env.RUSTFORGE_RUN_TEST_APP_URL) {
+    throw new Error("run-api.spec.ts requires RUSTFORGE_RUN_TEST_ADMIN_URL and RUSTFORGE_RUN_TEST_APP_URL pointing at a disposable local database.");
   }
-  admin = new pg.Client({ connectionString: adminUrl });
+  admin = new pg.Client({ connectionString: process.env.RUSTFORGE_RUN_TEST_ADMIN_URL });
   await admin.connect();
   // The caller must provide an empty disposable local database. Never point this test at production.
   const schema = await admin.query("SELECT to_regnamespace('rustforge_private') IS NOT NULL AS present");
   if (schema.rows[0].present) throw new Error("Refusing to alter a database with an existing private schema.");
-  for (const file of ["001_workspaces.sql", "002_interviews.sql", "003_runs.sql", "004_runs_fail_closed.sql", "006_run_admission.sql", "007_staging_worker_recovery.sql"]) {
+  for (const file of ["001_workspaces.sql", "002_interviews.sql", "003_runs.sql", "004_runs_fail_closed.sql", "006_run_admission.sql", "008_practice_write_limits.sql"]) {
     await admin.query(await readFile(path.resolve(process.cwd(), "../platform/db/migrations", file), "utf8"));
   }
   await admin.query(`CREATE ROLE rustforge_run_test_app LOGIN;
     GRANT USAGE ON SCHEMA rustforge_private TO rustforge_run_test_app;
-    GRANT EXECUTE ON FUNCTION rustforge_private.job_get(uuid, uuid), rustforge_private.job_events(uuid, uuid, bigint), rustforge_private.job_cancel(uuid, uuid), rustforge_private.job_recover(uuid, uuid) TO rustforge_run_test_app;`);
+    GRANT EXECUTE ON FUNCTION rustforge_private.take_otp_slot(text), rustforge_private.job_get(uuid, uuid), rustforge_private.job_events(uuid, uuid, bigint), rustforge_private.job_cancel(uuid, uuid), rustforge_private.job_recover(uuid, uuid) TO rustforge_run_test_app;`);
   const workspace = "33333333-3333-4333-8333-333333333333";
   const revision = "44444444-4444-4444-8444-444444444444";
   const version = "a".repeat(64);
@@ -72,15 +87,9 @@ test.afterAll(async () => {
   await new Promise<void>((resolve, reject) => authServer.close((error) => error ? reject(error) : resolve()));
 });
 
-function signedInClient(email: string) {
-  const id = users[email];
-  const token = jwt(id);
-  issuedTokens.set(token, id);
-  const session = Buffer.from(JSON.stringify({
-    access_token: token, refresh_token: "test", token_type: "bearer",
-    expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id },
-  })).toString("base64url");
-  return request.newContext({ baseURL: origin, extraHTTPHeaders: { Cookie: `sb-127-auth-token=base64-${session}` } });
+async function login(client: APIRequestContext, email: string) {
+  expect((await client.post("/api/auth/sign-in", { headers: { Origin: origin }, data: { email } })).status()).toBe(200);
+  expect((await client.get(`/api/auth/callback?code=${encodeURIComponent(email)}`, { maxRedirects: 0 })).status()).toBe(303);
 }
 
 test("poll and cancel require authentication; cancel also requires the correct origin", async () => {
@@ -90,22 +99,16 @@ test("poll and cancel require authentication; cancel also requires the correct o
   expect((await anonymous.post(`/api/runs/${id}/cancel`)).status()).toBe(403);
   expect((await anonymous.post(`/api/runs/${id}/cancel`, { headers: { Origin: origin } })).status()).toBe(401);
   const body = { workspaceId: id, revisionId: id, action: "check", requestKey: id };
+  await login(anonymous, "a@example.test");
+  expect((await anonymous.post("/api/runs", { headers: { Origin: origin }, data: body })).status()).toBe(503);
   await anonymous.dispose();
-  const authenticated = await signedInClient("a@example.test");
-  for (const invalid of [{ ...body, action: "run" }, { ...body, revisionId: "bad" }, { ...body, files: {} }]) {
-    expect((await authenticated.post("/api/runs", { headers: { Origin: origin }, data: invalid })).status()).toBe(400);
-  }
-  const rejected = await authenticated.post("/api/runs", { headers: { Origin: origin }, data: body });
-  expect(rejected.status()).toBe(503);
-  expect((await rejected.json()).error.code).toBe("execution_unavailable");
-  expect(rejected.headers()["cache-control"]).toContain("no-store");
-  await authenticated.dispose();
 });
 
 test("polling and cancellation are owner-scoped and paginated", async () => {
-  test.skip(!process.env.RUSTFORGE_RUN_TEST_ADMIN_URL || !process.env.RUSTFORGE_RUN_TEST_APP_URL, "Requires a disposable local PostgreSQL database.");
-  const a = await signedInClient("a@example.test");
-  const b = await signedInClient("b@example.test");
+  const a = await request.newContext({ baseURL: origin });
+  const b = await request.newContext({ baseURL: origin });
+  await login(a, "a@example.test");
+  await login(b, "b@example.test");
   const recovery = await a.get("/api/workspaces/33333333-3333-4333-8333-333333333333/active-run");
   expect(recovery.status()).toBe(200);
   expect(recovery.headers()["cache-control"]).toContain("no-store");

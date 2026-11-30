@@ -14,8 +14,8 @@ import StarterDiff from "./starter-diff";
 import { useDraft } from "./use-draft";
 import { api, draftPrefix, useAccountDraft, type AccountWorkspace } from "./account-draft";
 import type { Draft } from "./use-draft";
-import styles from "./workspace.module.css";
 import { parseCargoDiagnostics, type RunDiagnostic } from "@/lib/runs/cargo-diagnostics";
+import styles from "./workspace.module.css";
 
 type Panel = "Brief" | "Code" | "Output" | "Journal";
 type ConsoleTab = "Problems" | "Output" | "Tests";
@@ -182,7 +182,9 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
   const changed = files.some((entry) =>
     entry.editable && Object.hasOwn(draft.files, entry.path)
       && (learnerTestPath.test(entry.path) || draft.files[entry.path] !== entry.content));
-  const text = original ? (fromRun ? liveRun?.snapshot[file.path] ?? file.content : file.content) : file.editable ? draft.files[file.path] ?? file.content : file.content;
+  const text = !original && file.editable
+    ? draft.files[file.path] ?? file.content
+    : fromRun ? liveRun?.snapshot[file.path] ?? file.content : file.content;
   const diagnosticCount = sample?.diagnostics.length ?? liveRun?.diagnostics.length ?? 0;
   const runActive = Boolean(liveRun && liveRun.status !== "terminal");
   const pollingId = liveRun?.status === "pending" || liveRun?.status === "queued" || liveRun?.status === "leased" || liveRun?.status === "running" || liveRun?.status === "loading_output" ? liveRun.id : null;
@@ -321,7 +323,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
     setPanel("Output");
   }
 
-  function openDiagnostic(diagnostic: Sample["diagnostics"][number], runSnapshot = false) {
+  function openDiagnostic(diagnostic: Sample["diagnostics"][number] | RunDiagnostic, runSnapshot = false) {
     const entry = files.find(({ path }) => path === diagnostic.path);
     if (!entry && !(runSnapshot && liveRun && Object.hasOwn(liveRun.snapshot, diagnostic.path))) return;
     setFilePath(diagnostic.path);
@@ -369,16 +371,6 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
       {practiceActions}
       {persistence}
       <div className={styles.runBar}>
-        {execution && <div className={styles.liveActions}>
-          <div className={styles.runActions} aria-label="Check saved code">
-            {(["check", "test"] as const).map((action) => <button key={action} type="button" className={styles.utility} disabled={!challenge.executionAvailable || recoveryState !== "ready" || execution.blocked || submitting || runActive} onClick={() => void startRun(action)}>{actions[action]} saved code</button>)}
-          </div>
-          {recoveryState === "checking" && <p role="status">Checking for an existing run…</p>}
-          {recoveryState === "failed" && <p role="alert">Unable to check for an existing run. <button type="button" className={styles.utility} onClick={() => { setRecoveryState("checking"); setRecoveryAttempt((value) => value + 1); }}>Try again</button></p>}
-          <p>{!challenge.executionAvailable ? "Code execution is unavailable for this challenge." : execution.blocked ? "Save your workspace and resolve any conflicts before checking your code." : "Checks use your saved account revision."}</p>
-          {runActive && liveRun?.status !== "loading_output" && <button type="button" className={styles.utility} disabled={cancelling || liveRun?.cancelRequested} onClick={() => void cancelRun()}>{liveRun?.cancelRequested ? "Cancellation requested" : cancelling ? "Requesting cancellation…" : "Cancel run"}</button>}
-          {runError && <p role="alert">{runError}</p>}
-        </div>}
         <p>{hasRecordings
           ? <><strong>Starter recordings.</strong> Captured results use the original starter; your edits and regression tests are not run.</>
           : <><strong>Browser execution unavailable.</strong> Edit and save locally; no starter results have been recorded for this challenge.</>}</p>
@@ -396,6 +388,22 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
             <p>From a checkout of RustHunt, apply your edits to the challenge files, then run:</p>
             <pre tabIndex={0}>{`cargo run --locked -p rustforge -- check ${challenge.id}\ncargo run --locked -p rustforge -- test ${challenge.id}`}</pre>
           </details>
+          {execution && <div className={styles.liveActions}>
+            <div className={styles.runActions} aria-label="Check saved code">
+              <button type="button" className={styles.primary} disabled={!challenge.executionAvailable || execution.blocked || submitting || runActive || recoveryState !== "ready"}
+                onClick={() => void startRun("check")}>{submitting ? "Starting…" : "Check saved code"}</button>
+              <button type="button" className={styles.utility} disabled={!challenge.executionAvailable || execution.blocked || submitting || runActive || recoveryState !== "ready"}
+                onClick={() => void startRun("test")}>Test saved code</button>
+              {runActive && liveRun?.status !== "loading_output" && <button type="button" className={styles.utility} disabled={cancelling || liveRun?.cancelRequested}
+                onClick={() => void cancelRun()}>{cancelling ? "Cancelling…" : liveRun?.cancelRequested ? "Cancellation requested" : "Cancel run"}</button>}
+            </div>
+            {!challenge.executionAvailable
+              ? <small>Code execution is unavailable for this challenge.</small>
+              : <small>Runs the saved revision, not unsaved edits. {execution.blocked ? "Save and resolve conflicts first." : ""}</small>}
+            {recoveryState === "checking" && <small role="status">Checking for an existing run…</small>}
+            {recoveryState === "failed" && <p role="alert">Unable to check for an existing run. <button type="button" className={styles.utility} onClick={() => { setRecoveryState("checking"); setRecoveryAttempt((attempt) => attempt + 1); }}>Try again</button></p>}
+            {runError && <p role="alert">{runError}</p>}
+          </div>}
         </div>
       </div>
       <nav className={styles.mobileNav} aria-label="Workspace panels">

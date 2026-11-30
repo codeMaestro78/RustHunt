@@ -5,7 +5,7 @@ BEGIN;
 CREATE FUNCTION rustforge_private.job_admit(
   p_owner uuid, p_key uuid, p_workspace uuid, p_revision uuid, p_action text
 ) RETURNS TABLE(run_id uuid, created boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, rustforge_private, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, rustforge_private AS $$
 DECLARE w workspaces%ROWTYPE; prior runs%ROWTYPE;
 BEGIN
   IF p_owner IS NULL OR p_key IS NULL OR p_workspace IS NULL OR p_revision IS NULL
@@ -56,7 +56,7 @@ $$;
 CREATE FUNCTION rustforge_private.job_recover(p_owner uuid, p_workspace uuid)
 RETURNS TABLE(run_id uuid, revision_id uuid, challenge_id text, version text,
               action text, status text, files jsonb)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, rustforge_private, pg_temp AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, rustforge_private AS $$
 BEGIN
   IF p_owner IS NULL OR p_workspace IS NULL THEN
     RAISE EXCEPTION 'invalid recovery request' USING ERRCODE = '22023';

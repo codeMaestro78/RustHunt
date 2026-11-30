@@ -201,3 +201,23 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   await b.dispose();
   await anonymous.dispose();
 });
+
+test("run admission rejects cross-origin and anonymous requests and fails closed for authenticated requests", async () => {
+  const client = await request.newContext({ baseURL: origin });
+  const body = { workspaceId: "33333333-3333-4333-8333-333333333333", revisionId: "44444444-4444-4444-8444-444444444444", action: "check", requestKey: "55555555-5555-4555-8555-555555555555" };
+  expect((await client.post("/api/runs", { data: body })).status()).toBe(403);
+  expect((await client.post("/api/runs", { headers: { Origin: origin }, data: body })).status()).toBe(401);
+  const login = await client.post("/api/auth/sign-in", { headers: { Origin: origin }, data: { email: "a@example.test" } });
+  expect(login.status()).toBe(200);
+  expect((await client.get("/api/auth/callback?code=a%40example.test", { maxRedirects: 0 })).status()).toBe(303);
+  expect((await client.post("/api/runs", { headers: { Origin: origin }, data: { ...body, action: "run" } })).status()).toBe(400);
+  expect((await client.post("/api/runs", { headers: { Origin: origin }, data: { ...body, revisionId: "bad" } })).status()).toBe(400);
+  expect((await client.post("/api/runs", { headers: { Origin: origin }, data: { ...body, files: {} } })).status()).toBe(400);
+  expect((await client.post("/api/runs", { headers: { Origin: "https://attacker.example" }, data: body })).status()).toBe(403);
+  expect((await client.post("/api/runs", { headers: { Origin: origin }, data: { ...body, action: "test" } })).status()).toBe(503);
+  const denied = await client.post("/api/runs", { headers: { Origin: origin }, data: body });
+  expect(denied.status()).toBe(503);
+  expect((await denied.json()).error.code).toBe("execution_unavailable");
+  expect(denied.headers()["cache-control"]).toContain("no-store");
+  await client.dispose();
+});
