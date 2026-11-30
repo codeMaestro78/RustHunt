@@ -31,6 +31,9 @@ export async function POST(request: Request) {
       email: body.email,
       options: { emailRedirectTo: `${appOrigin()}/api/auth/callback` },
     });
+    if (error?.status === 429) {
+      throw new ApiError(429, "sign_in_provider_limit", "The sign-in provider is limiting requests. Wait before requesting another link.");
+    }
     if (error) throw new ApiError(503, "auth_unavailable", "Unable to send sign-in link.");
     await rememberSignInReturn(request);
     return response({ ok: true });

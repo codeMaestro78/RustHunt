@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql"];
+const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql", "009_revision_retention.sql"];
 const migrationRoot = new URL("../../platform/db/migrations/", import.meta.url);
 const appRole = "rustforge_app";
 

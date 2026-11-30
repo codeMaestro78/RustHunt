@@ -203,9 +203,27 @@ Email sign-in requires migration 008 and the server-only
 `RUSTFORGE_OTP_RATE_SECRET`. Generate 32 random bytes as 64 lowercase hexadecimal
 characters. This key protects recipient fingerprints in the temporary limiter
 table. The database applies a fixed 15-minute window with three attempts per
-recipient and 120 total. Keep provider rate controls enabled. Google OAuth does
-not use the email limiter.
+recipient and 120 total. Google OAuth does not use the email limiter.
+Before release, verify the project's actual email and OTP settings in Supabase
+under Authentication → Rate Limits. The [Management API](https://supabase.com/docs/reference/api/v1-get-auth-service-config)
+can also read these with `auth:read` or `auth_config_read` access. Filter the
+response to rate-limit settings before displaying or logging it.
 
-Retention requires a separately reviewed migration. Preserve workspace heads,
-run inputs, and frozen interview revisions. Verify the run schema installed in
-the target database and take a backup before introducing revision deletion.
+### Practice revision retention
+
+Migration 009 installs an operator-only maintenance function. Applying the
+migration does not delete history. The policy keeps the current head, the ten
+newest revisions, revisions from the last 90 days, all interview history, and
+any run input. The application has no permission to invoke the function or
+delete revisions.
+
+Use the migration owner on a backed-up database. Preview a batch first and
+repeat the delete call only while more work is needed. Schedule these calls
+through an operator-controlled job after validating the policy on staging.
+Suspend the job to stop retention. Recovery of a deleted revision requires a
+backup.
+
+```sql
+SELECT rustforge_private.prune_practice_revisions(100, true);
+SELECT rustforge_private.prune_practice_revisions(100, false);
+```

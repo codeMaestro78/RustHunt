@@ -24,6 +24,9 @@ test.beforeAll(async () => {
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
     res.setHeader("Content-Type", "application/json");
     const send = (status: number, data: object) => { res.statusCode = status; res.end(JSON.stringify(data)); };
+    if (req.url?.startsWith("/auth/v1/otp") && body.email === "limited@example.test") {
+      return send(429, { code: "over_email_send_rate_limit", message: "Provider-specific diagnostic" });
+    }
     if (req.url?.startsWith("/auth/v1/otp") && users[body.email]) {
       challenges.set(body.email, body.code_challenge);
       return send(200, {});
@@ -58,6 +61,11 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   const a = await request.newContext({ baseURL: origin });
   const b = await request.newContext({ baseURL: origin });
   const anonymous = await request.newContext({ baseURL: origin });
+  const providerLimited = await anonymous.post("/api/auth/sign-in", {
+    headers: { Origin: origin }, data: { email: "limited@example.test" },
+  });
+  expect(providerLimited.status()).toBe(429);
+  expect((await providerLimited.json()).error.code).toBe("sign_in_provider_limit");
   expect((await (await anonymous.get("/api/auth/session")).json()).signedIn).toBe(false);
   expect((await anonymous.get("/api/workspaces/11111111-1111-4111-8111-111111111111")).status()).toBe(401);
   expect((await anonymous.get("/api/workspaces")).status()).toBe(401);
