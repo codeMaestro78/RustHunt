@@ -86,7 +86,7 @@ pre, code, kbd { font-family: var(--mono); }
 .account-form label { font-size: .9rem; font-weight: 650; }
 .account-form input { min-height: 46px; background: white; color: var(--ink); border-radius: 3px; }
 .account-page [role=alert] { border-left: 3px solid #a34228; padding: .65rem .85rem; background: #f8eae5; color: #722b1b; }
-.account-page [role=status] { border-left: 3px solid #29705a; padding: .65rem .85rem; background: #eaf4ee; color: #1a5742; }
+.account-page [role=status] { border-left: 3px solid var(--line); padding: .65rem .85rem; background: var(--surface-raised); color: var(--ink); }
 .workspace-list li { padding-block: 1.2rem; }
 .workspace-list a { font-size: 1.08rem; text-decoration-thickness: 1px; }
 @media (max-width: 600px) { .site-header nav { row-gap: .5rem; } .account-page { margin-block: 2.5rem; } }

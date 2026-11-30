@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql"];
+const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql"];
 const migrationRoot = new URL("../../platform/db/migrations/", import.meta.url);
 const appRole = "rustforge_app";
 
@@ -99,6 +99,7 @@ async function migrate() {
         throw new SetupError("rustforge_app is missing or has unexpected privileges; inspect it manually.");
       }
     }
+    await client.query("GRANT EXECUTE ON FUNCTION rustforge_private.take_otp_slot(text) TO rustforge_app");
     await client.query("COMMIT");
     inTransaction = false;
     console.log("Practice database is up to date. Runner admission remains disabled.");

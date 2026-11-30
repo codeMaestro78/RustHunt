@@ -5,6 +5,7 @@ import { getChallenge, getPreview } from "@/lib/catalog";
 import { database } from "./db";
 import { ApiError, exactKeys, object } from "./http";
 import { checkInterviewSave } from "./interview-state";
+import { enforceRevisionLimit, enforceWorkspaceLimit, lockAccountWrites } from "./write-limits";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const limit = 256 * 1024;
@@ -62,6 +63,9 @@ export async function createWorkspaceInTransaction(client: PoolClient, owner: st
   }
   const editable = preview.files.filter((file) => file.editable).map((file) => file.path);
   const protectedPaths = preview.files.filter((file) => !file.editable).map((file) => file.path);
+  await lockAccountWrites(client, owner);
+  await enforceWorkspaceLimit(client, owner);
+  await enforceRevisionLimit(client, owner);
   const id = randomUUID();
   const head = randomUUID();
   await client.query(
@@ -188,6 +192,7 @@ export async function saveWorkspace(owner: string, id: string, value: unknown) {
   let committed = false;
   try {
     await client.query("BEGIN");
+    await lockAccountWrites(client, owner);
     const locked = await client.query(
       `SELECT id FROM rustforge_private.workspaces WHERE id = $1 AND owner_id = $2 FOR UPDATE`, [id, owner],
     );
@@ -207,6 +212,13 @@ export async function saveWorkspace(owner: string, id: string, value: unknown) {
     const files = inputFiles(value.files, row.editable_paths, row.protected_paths);
     const journal = hasNotes ? value.journal as string : row.journal;
     const hintsRevealed = hasNotes ? value.hintsRevealed as number : row.hints_revealed;
+    if (journal === row.journal && hintsRevealed === row.hints_revealed &&
+        Object.keys(files).length === Object.keys(row.files).length &&
+        Object.entries(files).every(([path, content]) => row.files[path] === content)) {
+      await client.query("COMMIT");
+      return serialized(row);
+    }
+    await enforceRevisionLimit(client, owner);
     const head = randomUUID();
     const inserted = await client.query(`INSERT INTO rustforge_private.revisions (id, workspace_id, files, journal, hints_revealed)
       SELECT $1, $2, $3::jsonb, $4, $5 WHERE NOT EXISTS (

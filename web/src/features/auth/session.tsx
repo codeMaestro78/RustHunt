@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { signInLink } from "@/lib/sign-in-return";
 
 type Status = "checking" | "signed-in" | "signed-out" | "unavailable";
 const SessionContext = createContext<Status>("checking");
@@ -48,7 +50,8 @@ export function useSessionStatus() {
 
 export function AccountNavigation() {
   const status = useSessionStatus();
+  const path = usePathname();
   if (status === "checking") return <span className="account-status">Checking sign-in...</span>;
   if (status === "signed-in") return <><span className="account-status">Signed in</span><Link href="/sign-out">Sign out</Link></>;
-  return <>{status === "unavailable" && <span className="account-status">Sign-in status unavailable</span>}<Link href="/sign-in">Sign in</Link></>;
+  return <>{status === "unavailable" && <span className="account-status">Sign-in status unavailable</span>}<Link href={signInLink(path)}>Sign in</Link></>;
 }

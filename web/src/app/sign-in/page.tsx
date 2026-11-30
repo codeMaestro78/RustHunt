@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { api } from "@/features/workspace/account-draft";
 
+function signInEndpoint(method: "google" | "sign-in") {
+  const next = new URLSearchParams(window.location.search).getAll("next");
+  return `/api/auth/${method}${next.length === 1 ? `?next=${encodeURIComponent(next[0])}` : ""}`;
+}
+
 export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState<"google" | "email" | null>(null);
@@ -12,7 +17,7 @@ export default function SignInPage() {
   async function googleSignIn() {
     setPending("google"); setMessage(""); setFailed(false);
     try {
-      const result = await api("/api/auth/google", "POST", {}) as { url?: unknown };
+      const result = await api(signInEndpoint("google"), "POST", {}) as { url?: unknown };
       if (typeof result.url !== "string") throw new Error("Unable to start Google sign-in. Please try again.");
       const target = new URL(result.url);
       const allowedOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,7 +32,7 @@ export default function SignInPage() {
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setPending("email"); setMessage(""); setFailed(false);
-    try { await api("/api/auth/sign-in", "POST", { email }); setMessage("Check your email for the sign-in link. Open it in this same browser."); }
+    try { await api(signInEndpoint("sign-in"), "POST", { email }); setMessage("Check your email for the sign-in link. Open it in this same browser."); }
     catch (error) { setFailed(true); setMessage(error instanceof Error ? error.message : "Unable to connect. Please try again."); }
     finally { setPending(null); }
   }

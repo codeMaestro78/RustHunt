@@ -152,3 +152,9 @@
 .top { border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
 .runBar { background: var(--surface); padding-inline: .65rem; border-inline: 1px solid var(--line); }
 .bench { box-shadow: 0 10px 28px #15191e14; }
+
+@media (pointer: coarse) {
+  .journal textarea, .filePicker select, .testForm input, .plainEditor textarea {
+    font-size: max(16px, 1em);
+  }
+}

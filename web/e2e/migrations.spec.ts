@@ -62,7 +62,7 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
     expect(concurrent.map((item) => item.code)).toEqual([0, 0]);
     for (const result of concurrent) expect(result.output).not.toContain(appPassword);
     const ledger = await admin.query("SELECT name, checksum FROM rustforge_private.schema_migrations ORDER BY name");
-    expect(ledger.rows.map((row) => row.name)).toEqual(["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql"]);
+    expect(ledger.rows.map((row) => row.name)).toEqual(["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql"]);
 
     const appUrl = new URL(database!);
     appUrl.username = "rustforge_app";
@@ -72,6 +72,14 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
     try {
       await expect(app.query("SELECT id FROM rustforge_private.workspaces LIMIT 1")).resolves.toBeTruthy();
       await expect(app.query("SELECT * FROM rustforge_private.schema_migrations")).rejects.toThrow();
+      await expect(app.query("SELECT * FROM rustforge_private.otp_windows")).rejects.toThrow();
+      const slots = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { rows } = await app.query("SELECT rustforge_private.take_otp_slot(repeat('a',64)) AS allowed");
+        slots.push(rows[0].allowed);
+      }
+      expect(slots).toEqual([true, true, true, false, false]);
+
       const privileges = await app.query(`SELECT has_schema_privilege(current_user, 'rustforge_private', 'CREATE') AS can_create,
         has_table_privilege(current_user, 'rustforge_private.workspaces', 'DELETE') AS can_delete`);
       expect(privileges.rows[0]).toEqual({ can_create: false, can_delete: false });

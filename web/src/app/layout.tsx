@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { publicOrigin } from "@/lib/public-origin";
 import Link from "next/link";
 import { SiteNavLink } from "@/components/public/site-nav-link";
 import { AccountNavigation, SessionProvider } from "@/features/auth/session";
@@ -10,6 +11,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(publicOrigin),
   title: { default: "Rust Hunt — Learn Rust by debugging it", template: "%s | Rust Hunt" },
   description: "Read, reproduce, and debug real Rust projects.",
 };

@@ -18,6 +18,7 @@ export default defineConfig({
       RUSTFORGE_TEST_DIST_DIR: "test-results/persistence-next",
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:3414",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-publishable-key",
+      RUSTFORGE_OTP_RATE_SECRET: "a".repeat(64),
       DATABASE_URL: process.env.RUSTFORGE_TEST_DATABASE_URL ?? "",
     },
   },

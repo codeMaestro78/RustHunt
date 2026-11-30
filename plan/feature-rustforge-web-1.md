@@ -80,7 +80,7 @@ Exit gate · All six pilot bundles pass same-profile checks. Deadline, retries, 
 | TASK-014 | Add isolated loopback and nightly Miri runner profiles. Qualify bounds, cleanup, local-only networking, execution correctness, and toolchain versions for each. | Pending | Pending |
 | TASK-015 | Enable approved challenges in batches. Check worker saturation and real browser behavior before expanding admission. Roll back availability flags without changing active challenge versions. | Pending | Pending |
 
-Exit gate · All 52 challenges have explicit browser eligibility and evidence for every action offered. Challenges that require an unverified profile link to the current local workflow. Full browser coverage requires verified hosted support for all 52.
+Exit gate · All 54 challenges have explicit browser eligibility and evidence for every action offered. Challenges that require an unverified profile link to the current local workflow. Full browser coverage requires verified hosted support for all 54.
 
 ## 3. Alternatives
 

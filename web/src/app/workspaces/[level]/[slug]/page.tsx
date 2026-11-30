@@ -15,7 +15,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { level, slug } = await params;
-  return { title: getPreview(`${level}/${slug}`)?.challenge.title ?? "Workspace" };
+  return { title: getPreview(`${level}/${slug}`)?.challenge.title ?? "Workspace",
+    robots: { index: false, follow: true }, alternates: { canonical: `/challenges/${level}/${slug}` } };
 }
 
 export default async function WorkspacePage({ params }: Props) {

@@ -3,7 +3,7 @@
 Commands are grouped by **where to run them**. Lines beginning with `#` explain
 the next command; do not type placeholders such as `<instance-id>` literally.
 
-**Current status:** all 52 challenges have browser editing workspaces, but
+**Current status:** all 54 challenges have browser editing workspaces, but
 browser Check, Run, and Test do not execute edited code. The worker and
 interview start remain disabled until isolation, recovery, and admission are
 implemented and qualified. The two recorded starters are not live results.
@@ -319,7 +319,7 @@ sudo docker run --rm --runtime=runsc --network=none --read-only \
 
 The previously tested digest is shown for reproducibility; check that it is
 available and approved before reuse. These commands do not configure a public
-runner, authenticate users, qualify isolation, or make the 52 workspaces
+runner, authenticate users, qualify isolation, or make the 54 workspaces
 executable. See [runner safety and recovery](platform/runner/README.md).
 
 ## 9. Git: inspect and share changes

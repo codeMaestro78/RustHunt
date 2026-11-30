@@ -46,13 +46,13 @@ function compareLines(before: string, after: string): DiffLine[] | null {
   return result;
 }
 
-export default function StarterDiff({ files, edits }: { files: WorkspaceFile[]; edits: Record<string, string> }) {
+export default function StarterDiff({ files, edits, summary = "Compare with starter" }: { files: WorkspaceFile[]; edits: Record<string, string>; summary?: string }) {
   const [open, setOpen] = useState(false);
   const changed = files.filter((file) => file.editable && edits[file.path] !== undefined && edits[file.path] !== file.content);
 
   return (
     <details className={styles.diff} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Compare with starter</summary>
+      <summary>{summary}</summary>
       {open && (changed.length === 0 ? <p>No source changes yet.</p> : changed.map((file) => {
         const lines = compareLines(file.content, edits[file.path]);
         return (

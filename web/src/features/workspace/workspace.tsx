@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { signInLink } from "@/lib/sign-in-return";
 import { useRouter } from "next/navigation";
 import Markdown from "react-markdown";
 import { Download, CloudUpload } from "lucide-react";
@@ -73,7 +74,7 @@ function PreviewEditor({ preview, practiceActions }: { preview: Preview; practic
     local.update((previous) => { const next = apply(previous); latest.current = next; return next; });
   }} persistence={<div className={styles.persistence}>
     <Button variant="outline" disabled={busy} onClick={create}><CloudUpload aria-hidden="true" data-icon="inline-start" />{busy ? "Creating…" : "Create account workspace"}</Button>
-    {session === "signed-out" && <Link href="/sign-in">Sign in</Link>}
+    {session === "signed-out" && <Link href={signInLink(`/workspaces/${preview.challenge.id}`)}>Sign in</Link>}
     <p>Account saves sync files, journal, and hints. This browser draft stays here.</p>
     {local.recoveries.length > 0 && <details><summary>Recover a preview draft ({local.recoveries.length})</summary>
       <p>These browser-only copies are preserved when another tab or session edits the preview. Export before switching if needed.</p>
@@ -86,10 +87,19 @@ function PreviewEditor({ preview, practiceActions }: { preview: Preview; practic
 
 function AccountEditor({ preview, account }: { preview: Preview; account: AccountWorkspace }) {
   const local = useAccountDraft(account);
-  return <WorkspaceEditor preview={preview} {...local} persistence={<div className={styles.persistence}>
+  const conflict = local.conflict;
+  const comparison = conflict ? [...new Set([...Object.keys(local.draft.files), ...Object.keys(conflict.files)])].map((path) => {
+    const starter = preview.files.find((file) => file.path === path)?.content ?? "";
+    const content = local.draft.files[path] ?? starter;
+    const remote = conflict.files[path] ?? starter;
+    const localHasFile = Object.hasOwn(local.draft.files, path);
+    const accountHasFile = Object.hasOwn(conflict.files, path);
+    const presenceChanged = learnerTestPath.test(path) && localHasFile !== accountHasFile;
+    return { path, content, remote, editable: true, accountHasFile, presenceChanged };
+  }) : [];
+  return <WorkspaceEditor preview={preview} {...local} accountSync={local.dirty ? "pending" : "synced"} persistence={<div className={styles.persistence}>
     <div className={styles.persistenceActions}>
       <button className={styles.primary} disabled={local.busy || !local.dirty || Boolean(local.conflict)} onClick={local.save}>{local.busy ? "Saving…" : "Save workspace to account"}</button>
-      <span>{local.dirty ? "Workspace has unsynced changes" : "Workspace matches the loaded account revision"}</span>
       <Link href="/progress">My workspaces</Link>
     </div>
     <p>Find this workspace under My workspaces. Saving syncs files, journal notes, and revealed hints. Local drafts may be visible to others using this browser.</p>
@@ -99,14 +109,27 @@ function AccountEditor({ preview, account }: { preview: Preview; account: Accoun
     </details>}
     {local.conflict && <div>
       <p role="alert">The account revision changed. Your draft is intact. Compare the latest files and notes below, merge them into your draft, then acknowledge the merge before saving. Saving replaces the complete account workspace.</p>
-      <details><summary>View latest account workspace</summary><pre className={styles.remoteFiles}>{JSON.stringify({ files: local.conflict.files, journal: local.conflict.journal, hintsRevealed: local.conflict.hintsRevealed }, null, 2)}</pre></details>
+      <StarterDiff files={comparison} edits={Object.fromEntries(comparison.map(({ path, remote }) => [path, remote]))} summary="Compare browser draft with account files" />
+      <details><summary>Review account copies and notes</summary>
+        {comparison.filter(({ remote, content, presenceChanged }) => remote !== content || presenceChanged).map(({ path, remote, presenceChanged, accountHasFile }) => (
+          <button key={path} type="button" className={styles.utility} onClick={() => local.update((draft) => {
+            const files = { ...draft.files };
+            if (presenceChanged && !accountHasFile) delete files[path];
+            else files[path] = remote;
+            return { ...draft, files };
+          })}>{presenceChanged && !accountHasFile ? `Remove ${path} from draft` : `Use account copy of ${path}`}</button>
+        ))}
+        <h2>Account journal</h2>
+        <pre className={styles.remoteFiles}>{local.conflict.journal || "No notes saved."}</pre>
+        <p>Hints revealed in account revision: {local.conflict.hintsRevealed ?? 0}</p>
+      </details>
       <button className={styles.utility} onClick={local.merged}>I have merged the latest workspace into my draft</button>
     </div>}
     {local.message && <p role="status">{local.message}</p>}
   </div>} />;
 }
 
-function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceActions }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode; practiceActions?: React.ReactNode }) {
+function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceActions, accountSync }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode; practiceActions?: React.ReactNode; accountSync?: "pending" | "synced" }) {
   const { challenge } = preview;
   useEffect(() => {
     if (saved) return;
@@ -222,7 +245,9 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
         <div className={styles.controls}>
           <span className={styles.save} role="status">
             <span aria-hidden="true" className={saved ? styles.savedDot : styles.unsavedDot} />
-            {saved ? changed || draft.journal || hintCount ? "Draft saved in this browser" : "Starter open" : "Draft in memory only"}
+            {accountSync === "synced" ? "Account revision up to date"
+              : accountSync === "pending" ? (saved ? "Workspace has unsynced changes · saved in this browser" : "Workspace has unsynced changes · draft in memory only")
+              : saved ? changed || draft.journal || hintCount ? "Draft saved in this browser" : "Starter open" : "Draft in memory only"}
           </span>
           <Button type="button" variant="outline" onClick={exportDraft}><Download aria-hidden="true" data-icon="inline-start" />Export</Button>
         </div>
@@ -251,13 +276,13 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
       </div>
       <nav className={styles.mobileNav} aria-label="Workspace panels">
         {panelNames.map((name) => (
-          <button key={name} type="button" aria-pressed={panel === name} onClick={() => setPanel(name)}>{name}</button>
+          <button key={name} type="button" aria-pressed={panel === name} aria-controls={name === "Code" ? "workspace-source" : name === "Output" ? "workspace-output" : "workspace-brief"} onClick={() => setPanel(name)}>{name}</button>
         ))}
       </nav>
       <div className={styles.bench} data-brief={showBrief}
         style={{ "--brief-width": `${sideWidth}px`, "--output-height": `${outputHeight}px` } as React.CSSProperties}>
-        <aside className={styles.brief} data-visible={panel === "Brief" || panel === "Journal"} data-journal={panel === "Journal"}>
-          <nav className={styles.briefNav} aria-label="Challenge information">
+        <aside id="workspace-brief" className={styles.brief} data-visible={panel === "Brief" || panel === "Journal"} data-journal={panel === "Journal"}>
+          <nav className={styles.briefNav} aria-label="Brief and hint controls">
             {(["Brief", "Hints", "Journal"] as const).map((name) => (
               <button key={name} type="button"
                 aria-pressed={panel === "Journal" ? name === "Journal" : briefTab === name}
@@ -308,7 +333,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
           <input type="range" aria-label="Brief width" min="220" max="360" value={sideWidth}
             onChange={(event) => setSideWidth(event.target.valueAsNumber)} />
         </div>}
-        <section className={styles.source} aria-label="Code workspace" data-visible={panel === "Code"}>
+        <section id="workspace-source" className={styles.source} aria-label="Code workspace" data-visible={panel === "Code"}>
           <aside className={styles.files}>
             <div className={styles.filesHeading}>Files</div>
             {files.map((entry) => (
@@ -317,7 +342,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
                 title={entry.editable ? entry.path : `${entry.path} (read-only)`}>
                 <span aria-hidden="true" className={styles.fileGlyph}>{entry.path.endsWith(".rs") ? "rs" : "≡"}</span>
                 <span>{entry.path}</span>
-                {!entry.editable && <span className={styles.lock} aria-label="Read-only">⌑</span>}
+                {!entry.editable && <><span className={styles.lock} aria-hidden="true">⌑</span><span className={styles.srOnly}>Read-only</span></>}
               </button>
             ))}
           </aside>
@@ -347,7 +372,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
                 <label htmlFor="learner-test-name">Test file name</label>
                 <span>tests/learner_</span>
                 <input id="learner-test-name" value={testName} maxLength={40}
-                  aria-describedby={testError ? "learner-test-error" : "learner-test-help"}
+                  aria-describedby={testError ? "learner-test-help learner-test-error" : "learner-test-help"}
                   aria-invalid={Boolean(testError)} onChange={(event) => setTestName(event.currentTarget.value)} />
                 <span>.rs</span>
                 <button type="submit">Create</button>
@@ -364,7 +389,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
             <footer className={styles.editorFoot}><span>Rust · UTF-8</span><span>Escape exits the enhanced editor</span></footer>
           </div>
         </section>
-        <section className={styles.console} aria-label="Run results" data-visible={panel === "Output"}>
+        <section id="workspace-output" className={styles.console} aria-label="Run results" data-visible={panel === "Output"}>
           <div className={styles.horizontalSplit}>
             <input type="range" aria-label="Output panel height" min="180" max="420" value={outputHeight}
               onChange={(event) => setOutputHeight(event.target.valueAsNumber)} />

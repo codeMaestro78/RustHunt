@@ -18,7 +18,7 @@ Use the Supabase session-pooler or direct connection for the migration role,
 not the app role. Generate the application password with `openssl rand -hex 32`
 and keep it private. Percent-encode any special characters in the migration URL
 password. Both variables are required; the migration URL must verify the server
-certificate and hostname. The script applies 001, 002, and 005 in one transaction
+certificate and hostname. The script applies 001, 002, 005, and 008 in one transaction
 and creates `rustforge_app` with a SCRAM verifier and the grants below. It checks
 recorded migration hashes and refuses an existing unmanaged schema or role.
 Running it again is safe, but it does not change an existing role password.
@@ -35,7 +35,7 @@ that file; never use a secret or service-role key. It sets
 `RUSTFORGE_APP_ORIGIN` to `http://127.0.0.1:3000`. Add the exact callback URL
 below to Supabase's allowed redirects, and restart the web server after editing.
 
-Workspace reads and saves require migrations 001, 002, and 005. Apply 005 before
+Workspace setup applies migrations 001, 002, 005, and 008. Apply the migrations before
 starting the updated application. Existing revisions receive an empty journal and
 zero revealed hints. The application connects as the separate `rustforge_app` role, which
 receives only the following explicit grants:
@@ -180,7 +180,7 @@ verifies each session through the provider's user endpoint.
 Interview tests use separate ports 3423/3424 and isolated artifacts. Point
 `RUSTFORGE_TEST_DATABASE_URL` and `RUSTFORGE_TEST_DATABASE_ADMIN_URL` only at
 the app role and administrator of an isolated test database with migrations
-001, 002, and 005 applied. The administrator is used solely to seed active rows because actual
+001, 002, 005, and 008 applied. The administrator is used solely to seed active rows because actual
 start intentionally fails closed. The test runs the current web source with
 a separate Next.js artifact directory.
 
@@ -190,3 +190,22 @@ RUSTFORGE_TEST_DATABASE_URL="..." RUSTFORGE_TEST_DATABASE_ADMIN_URL="..." npx pl
 ```
 
 Use a local fake provider and a disposable database for these fixtures.
+
+
+### Practice write limits
+
+Account writes allow up to 200 saved workspaces and 300 new practice revisions
+in a rolling 24-hour period per account. An identical save preserves the current
+revision. The limits apply to the application write path. They do not grant
+permission to delete historical revisions.
+
+Email sign-in requires migration 008 and the server-only
+`RUSTFORGE_OTP_RATE_SECRET`. Generate 32 random bytes as 64 lowercase hexadecimal
+characters. This key protects recipient fingerprints in the temporary limiter
+table. The database applies a fixed 15-minute window with three attempts per
+recipient and 120 total. Keep provider rate controls enabled. Google OAuth does
+not use the email limiter.
+
+Retention requires a separately reviewed migration. Preserve workspace heads,
+run inputs, and frozen interview revisions. Verify the run schema installed in
+the target database and take a backup before introducing revision deletion.

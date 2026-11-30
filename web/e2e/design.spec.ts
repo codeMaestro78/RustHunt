@@ -166,16 +166,16 @@ test("compiler result shows the original error and its source location", async (
 test("journal notes and deliberately revealed hints survive reload", async ({ page }) => {
   await page.setViewportSize(desktop);
   await page.goto(warehouse);
-  await page.getByRole("navigation", { name: "Challenge information" }).getByRole("button", { name: "Hints" }).click();
+  await page.getByRole("navigation", { name: "Brief and hint controls" }).getByRole("button", { name: "Hints" }).click();
   await page.getByRole("button", { name: "Reveal hint 1" }).click();
   await expect(page.getByRole("heading", { name: "Hint 1" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Challenge information" }).getByRole("button", { name: "Journal" }).click();
+  await page.getByRole("navigation", { name: "Brief and hint controls" }).getByRole("button", { name: "Journal" }).click();
   await expect(page.getByText("Rust concept: what did you misunderstand?")).toBeVisible();
   await page.getByRole("textbox", { name: "Investigation notes" }).fill("The value is immutable.");
   await page.reload();
-  await page.getByRole("navigation", { name: "Challenge information" }).getByRole("button", { name: "Journal" }).click();
+  await page.getByRole("navigation", { name: "Brief and hint controls" }).getByRole("button", { name: "Journal" }).click();
   await expect(page.getByRole("textbox", { name: "Investigation notes" })).toHaveValue("The value is immutable.");
-  await page.getByRole("navigation", { name: "Challenge information" }).getByRole("button", { name: "Hints" }).click();
+  await page.getByRole("navigation", { name: "Brief and hint controls" }).getByRole("button", { name: "Hints" }).click();
   await expect(page.getByRole("heading", { name: "Hint 1" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reveal hint 2" })).toBeVisible();
 });

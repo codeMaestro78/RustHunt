@@ -1,3 +1,4 @@
+import { rememberSignInReturn } from "@/server/sign-in-return";
 import { authClient } from "@/server/auth";
 import { ApiError, appOrigin, errorResponse, requireOrigin, response } from "@/server/http";
 
@@ -12,6 +13,7 @@ export async function POST(request: Request) {
       options: { redirectTo: `${appOrigin()}/api/auth/callback` },
     });
     if (error || !data.url) throw new ApiError(503, "auth_unavailable", "Unable to start Google sign-in. Please try again.");
+    await rememberSignInReturn(request);
     return response({ url: data.url });
   } catch (error) {
     return errorResponse(error);
