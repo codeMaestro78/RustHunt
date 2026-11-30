@@ -147,6 +147,21 @@ test("verified sessions, ownership, path validation and concurrent CAS", async (
   expect((await a.put(`/api/workspaces/${workspace.id}/draft`, {
     headers: { Origin: origin }, data: { expectedHead: head, files: tooMany },
   })).status()).toBe(400);
+  const source = "\\".repeat(200 * 1024);
+  const escapedDraft = await a.put(`/api/workspaces/${workspace.id}/draft`, {
+    headers: { Origin: origin },
+    data: { expectedHead: head, files: { "src/lib.rs": source }, journal: "z".repeat(64 * 1024), hintsRevealed: 2 },
+  });
+  expect(escapedDraft.status(), await escapedDraft.text()).toBe(200);
+  const escapedWorkspace = (await escapedDraft.json()).workspace;
+  expect(escapedWorkspace.files["src/lib.rs"]).toBe(source);
+  const tooLarge = await a.put(`/api/workspaces/${workspace.id}/draft`, {
+    headers: { Origin: origin },
+    data: { expectedHead: escapedWorkspace.head, files: { "src/lib.rs": "x".repeat(256 * 1024) } },
+  });
+  expect(tooLarge.status()).toBe(413);
+  expect((await tooLarge.json()).error.message).toBe("File overlay exceeds 256 KiB.");
+  expect((await (await a.get(`/api/workspaces/${workspace.id}`)).json()).workspace.head).toBe(escapedWorkspace.head);
   expect((await a.post("/api/auth/sign-out", { headers: { Origin: origin } })).status()).toBe(200);
   expect((await (await a.get("/api/auth/session")).json()).signedIn).toBe(false);
   expect((await a.get(`/api/workspaces/${workspace.id}`)).status()).toBe(401);

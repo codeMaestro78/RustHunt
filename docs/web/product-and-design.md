@@ -2,7 +2,7 @@
 
 **Status** · Design proposal
 
-RustForge Web is a browser workspace for debugging real Rust projects and rehearsing technical interviews. A learner opens a broken project, reproduces the symptom with Cargo, edits across files, adds a regression, and explains the fix. The same workspace supports untimed practice and a solo mock interview. The [52-challenge curriculum](../learning-roadmap.md) supplies the problems, tests, hints, and prerequisites.
+RustForge Web is a browser workspace for debugging real Rust projects and rehearsing technical interviews. A learner opens a broken project, reproduces the symptom with Cargo, edits across files, adds a regression, and explains the fix. The workspace supports untimed practice. Timed mock interviews still require evaluation admission. The [54-challenge curriculum](../learning-roadmap.md) supplies the problems, tests, hints, and prerequisites.
 
 See the [interview design](interview-mode.md), [execution architecture](architecture-and-runner.md), and [implementation plan](../../plan/feature-rustforge-web-1.md).
 
