@@ -1,7 +1,7 @@
 use std::{
     env, fs,
-    io::Read,
-    os::unix::fs::MetadataExt,
+    io::Write,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
     process::Command,
     sync::atomic::{AtomicBool, Ordering},
@@ -10,7 +10,10 @@ use std::{
 
 use serde_json::Value;
 
-use crate::{Action, Result, RunRequest, RunResult, RunStatus, RunnerError, bundle, process};
+use crate::{
+    Action, Result, RunRequest, RunResult, RunStatus, RunnerError, bundle, host_lock::HostLock,
+    process,
+};
 
 const OUTPUT_LIMIT: usize = 256 * 1024;
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -39,7 +42,7 @@ fn required(name: &str) -> Result<String> {
     env::var(name).map_err(|_| RunnerError::new(format!("{name} must be set")))
 }
 
-fn effective_uid() -> Result<u32> {
+pub(crate) fn effective_uid() -> Result<u32> {
     let status = fs::read_to_string("/proc/self/status")?;
     let line = status
         .lines()
@@ -78,7 +81,7 @@ fn validate_scratch_metadata(metadata: &fs::Metadata, uid: u32, root: bool) -> R
     Ok(())
 }
 
-fn validate_scratch_root(path: &Path) -> Result<()> {
+pub(crate) fn validate_scratch_root(path: &Path) -> Result<()> {
     if !path.is_absolute() || path == Path::new("/") {
         return Err(RunnerError::new("scratch root must be absolute"));
     }
@@ -219,50 +222,228 @@ impl Drop for Container {
     }
 }
 
-pub fn execute_run(config: &RunnerConfig, request: RunRequest) -> Result<RunResult> {
-    ensure_host_safety()?;
-    execute(config, request, None, &AtomicBool::new(false))
-}
-
-pub(crate) fn ensure_host_safety() -> Result<()> {
-    Err(RunnerError::new(
-        "execution disabled: exclusive host ownership and orphan reconciliation are not verified",
-    ))
-}
-
-pub(crate) fn execute_job(
-    config: &RunnerConfig,
-    request: RunRequest,
-    lease_token: &str,
-    cancel: &AtomicBool,
-) -> Result<RunResult> {
-    ensure_host_safety()?;
-    let token = lease_token.replace('-', "");
-    if token.len() != 32
-        || !token
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    {
-        return Err(RunnerError::new("invalid lease token"));
+/// Inspect the configured staging host without starting or removing containers.
+pub fn check_host(config: &RunnerConfig) -> Result<()> {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        return Err(RunnerError::new("runner host must be Linux x86_64"));
     }
-    execute(config, request, Some(token), cancel)
+    let _lock = HostLock::acquire(&config.scratch_root)?;
+    check_scratch_inventory(&config.scratch_root)?;
+    check_runtime()?;
+    check_container_inventory()?;
+    check_image(&config.image)
 }
 
-fn execute(
-    config: &RunnerConfig,
-    request: RunRequest,
-    identity: Option<String>,
-    cancel: &AtomicBool,
-) -> Result<RunResult> {
-    validate_image(&config.image)?;
-    if !config.bundle_root.is_absolute() || !config.scratch_root.is_absolute() {
+fn check_container_inventory() -> Result<()> {
+    let labeled = control(&[
+        "ps",
+        "--all",
+        "--filter",
+        "label=org.rustforge.runner",
+        "--quiet",
+    ])?;
+    let names = control(&["ps", "--all", "--format", "{{.Names}}"])?;
+    if !labeled.is_empty()
+        || std::str::from_utf8(&names)
+            .map_err(|_| RunnerError::new("invalid Docker container inventory"))?
+            .lines()
+            .any(|name| name.starts_with("rustforge-"))
+    {
         return Err(RunnerError::new(
-            "bundle and scratch roots must be absolute",
+            "runner containers are present; reconcile them before proceeding",
         ));
     }
-    validate_scratch_root(&config.scratch_root)?;
+    Ok(())
+}
+
+fn check_scratch_inventory(root: &Path) -> Result<()> {
+    for entry in fs::read_dir(root)? {
+        if entry?.file_name() != ".rustforge-worker.lock" {
+            return Err(RunnerError::new(
+                "runner scratch is not empty; reconcile it before proceeding",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn hex_id(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn valid_boot_id(id: &str) -> bool {
+    let sizes = [8, 4, 4, 4, 12];
+    id.len() == 36
+        && id
+            .split('-')
+            .zip(sizes)
+            .all(|(part, size)| hex_id(part, size))
+        && id.bytes().filter(|&byte| byte == b'-').count() == 4
+}
+
+fn current_boot_id() -> Result<String> {
+    let id = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    let id = id.trim();
+    if !valid_boot_id(id) {
+        return Err(RunnerError::new("invalid Linux boot ID"));
+    }
+    Ok(id.to_owned())
+}
+
+fn write_boot_marker(root: &Path, name: &str, boot_id: &str) -> Result<PathBuf> {
+    let path = root.join(format!("{name}.boot"));
+    let mut marker = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
+    marker.write_all(boot_id.as_bytes())?;
+    marker.sync_all()?;
+    fs::File::open(root)?.sync_all()?;
+    Ok(path)
+}
+
+struct AbandonedSandbox {
+    name: String,
+    marker: PathBuf,
+    scratch: Option<PathBuf>,
+}
+
+fn abandoned_sandbox(root: &Path, boot_id: &str, uid: u32) -> Result<Option<AbandonedSandbox>> {
+    let mut marker = None;
+    let mut scratch = None;
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == ".rustforge-worker.lock" {
+            continue;
+        }
+        let name = name.to_str().unwrap_or("");
+        let metadata = fs::symlink_metadata(entry.path())?;
+        if let Some(name) = name.strip_suffix(".boot")
+            && name
+                .strip_prefix("rustforge-")
+                .is_some_and(|id| hex_id(id, 32))
+            && marker.is_none()
+            && metadata.is_file()
+            && metadata.uid() == uid
+            && metadata.nlink() == 1
+            && metadata.mode() & 0o7777 == 0o600
+            && metadata.len() == 36
+        {
+            let previous_boot = fs::read_to_string(entry.path())?;
+            if !valid_boot_id(&previous_boot) || previous_boot == boot_id {
+                return Err(RunnerError::new(
+                    "sandbox recovery requires proof of a subsequent host boot",
+                ));
+            }
+            marker = Some((name.to_owned(), entry.path()));
+            continue;
+        }
+        if name
+            .strip_prefix("rustforge-")
+            .is_some_and(|id| hex_id(id, 32))
+            && scratch.is_none()
+        {
+            validate_scratch_metadata(&metadata, uid, true)?;
+            scratch = Some(entry.path());
+            continue;
+        }
+        return Err(RunnerError::new("unrecognized sandbox recovery inventory"));
+    }
+    match (marker, scratch) {
+        (None, None) => Ok(None),
+        (Some((name, marker)), scratch)
+            if scratch.as_ref().is_none_or(|p| p == &root.join(&name)) =>
+        {
+            Ok(Some(AbandonedSandbox {
+                name,
+                marker,
+                scratch,
+            }))
+        }
+        _ => Err(RunnerError::new(
+            "sandbox scratch does not match its boot marker",
+        )),
+    }
+}
+
+/// Reconcile a recorded orphan after a real reboot of the dedicated Docker host.
+/// This command never starts a container or opens execution admission.
+pub fn recover_host(config: &RunnerConfig) -> Result<()> {
+    let root = &config.scratch_root;
+    let _lock = HostLock::acquire(root)?;
+    recover_locked(root)
+}
+
+fn recover_locked(root: &Path) -> Result<()> {
+    let abandoned = abandoned_sandbox(root, &current_boot_id()?, effective_uid()?)?;
     check_runtime()?;
-    let image_info = control(&["image", "inspect", "--format", "{{json .}}", &config.image])?;
+    let Some(abandoned) = abandoned else {
+        return check_container_inventory();
+    };
+    let ids = control(&[
+        "ps",
+        "--all",
+        "--no-trunc",
+        "--quiet",
+        "--filter",
+        &format!("name=^/{}$", abandoned.name),
+    ])?;
+    let ids = std::str::from_utf8(&ids)
+        .map_err(|_| RunnerError::new("invalid Docker container inventory"))?;
+    if !ids.is_empty() {
+        let id = ids.trim_end_matches('\n');
+        if !hex_id(id, 64) {
+            return Err(RunnerError::new("ambiguous Docker recovery inventory"));
+        }
+        let state: Value =
+            serde_json::from_slice(&control(&["inspect", "--format", "{{json .}}", id])?)?;
+        let project = root.join(&abandoned.name).join("workspace");
+        verify_recovery_container(&state, id, &abandoned.name, &project)?;
+        control(&["rm", "--force", id])?;
+    }
+    check_container_inventory()?;
+    if let Some(scratch) = abandoned.scratch {
+        fs::remove_dir_all(scratch)?;
+        fs::File::open(root)?.sync_all()?;
+    }
+    fs::remove_file(abandoned.marker)?;
+    fs::File::open(root)?.sync_all()?;
+    Ok(())
+}
+
+fn verify_recovery_container(state: &Value, id: &str, name: &str, project: &Path) -> Result<()> {
+    let matches_mount = state["Mounts"].as_array().is_some_and(|mounts| {
+        mounts.iter().any(|mount| {
+            mount["Type"] == "bind"
+                && mount["Source"].as_str().map(Path::new) == Some(project)
+                && mount["Destination"] == "/workspace"
+                && mount["RW"] == false
+        })
+    });
+    if state["Id"].as_str() != Some(id)
+        || state["Name"].as_str().and_then(|n| n.strip_prefix('/')) != Some(name)
+        || state["Config"]["Labels"]["org.rustforge.runner"] != "1"
+        || state["Config"]["Labels"]["org.rustforge.token"].as_str()
+            != name.strip_prefix("rustforge-")
+        || state["HostConfig"]["Runtime"] != "runsc"
+        || state["HostConfig"]["RestartPolicy"]["Name"] != "no"
+        || !matches_mount
+    {
+        return Err(RunnerError::new(
+            "abandoned container ownership could not be verified",
+        ));
+    }
+    Ok(())
+}
+
+fn check_image(image_ref: &str) -> Result<()> {
+    validate_image(image_ref)?;
+    let image_info = control(&["image", "inspect", "--format", "{{json .}}", image_ref])?;
     let image: Value = serde_json::from_slice(&image_info)?;
     if image.get("Os").and_then(Value::as_str) != Some("linux")
         || image.get("Architecture").and_then(Value::as_str) != Some("amd64")
@@ -274,22 +455,109 @@ fn execute(
             "runner image must be linux/amd64 without declared volumes",
         ));
     }
-    let token = match identity {
-        Some(token) => token,
-        None => {
-            let mut random = [0u8; 16];
-            fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
-            random.iter().map(|byte| format!("{byte:02x}")).collect()
+    Ok(())
+}
+
+pub fn execute_run(_config: &RunnerConfig, _request: RunRequest) -> Result<RunResult> {
+    Err(RunnerError::new(
+        "direct execution disabled: use a qualified staging worker",
+    ))
+}
+
+/// A verified staging host owns its lock from startup through all claims and cleanup.
+pub(crate) struct StagingHost<'a> {
+    config: &'a RunnerConfig,
+    pub(crate) machine_id: String,
+    pub(crate) scratch_path: &'a str,
+    pub(crate) scratch_inode: String,
+    _lock: HostLock,
+}
+
+impl<'a> StagingHost<'a> {
+    pub(crate) fn acquire(config: &'a RunnerConfig) -> Result<Self> {
+        if !cfg!(all(target_os = "linux", target_arch = "x86_64"))
+            || !config.bundle_root.is_absolute()
+        {
+            return Err(RunnerError::new(
+                "staging worker requires Linux x86_64 and an absolute bundle root",
+            ));
         }
-    };
-    let scratch = config.scratch_root.join(format!("rustforge-{token}"));
+        let scratch_path = config
+            .scratch_root
+            .to_str()
+            .filter(|path| !path.contains(','))
+            .ok_or_else(|| RunnerError::new("invalid staging scratch path"))?;
+        if fs::canonicalize(&config.scratch_root)?.to_str() != Some(scratch_path) {
+            return Err(RunnerError::new(
+                "staging worker requires a canonical scratch path",
+            ));
+        }
+        let machine_id = fs::read_to_string("/etc/machine-id")?.trim().to_owned();
+        if !hex_id(&machine_id, 32) || machine_id.bytes().all(|byte| byte == b'0') {
+            return Err(RunnerError::new("invalid staging machine ID"));
+        }
+        let lock = HostLock::acquire(&config.scratch_root)?;
+        let scratch_inode = fs::metadata(&config.scratch_root)?.ino().to_string();
+        recover_locked(&config.scratch_root)?;
+        check_image(&config.image)?;
+        Ok(Self {
+            config,
+            machine_id,
+            scratch_path,
+            scratch_inode,
+            _lock: lock,
+        })
+    }
+
+    pub(crate) fn verify_clean(&self) -> Result<()> {
+        if fs::symlink_metadata(&self.config.scratch_root)?
+            .ino()
+            .to_string()
+            != self.scratch_inode
+        {
+            return Err(RunnerError::new("staging scratch identity changed"));
+        }
+        check_scratch_inventory(&self.config.scratch_root)?;
+        check_container_inventory()
+    }
+
+    pub(crate) fn execute_job(
+        &self,
+        request: RunRequest,
+        lease_token: &str,
+        cancel: &AtomicBool,
+    ) -> Result<RunResult> {
+        let token = lease_token.replace('-', "");
+        if !valid_boot_id(lease_token) || !hex_id(&token, 32) {
+            return Err(RunnerError::new("invalid lease token"));
+        }
+        self.verify_clean()?;
+        execute(self.config, request, &token, cancel)
+    }
+}
+
+fn execute(
+    config: &RunnerConfig,
+    request: RunRequest,
+    token: &str,
+    cancel: &AtomicBool,
+) -> Result<RunResult> {
+    let name = format!("rustforge-{token}");
+    let marker = write_boot_marker(&config.scratch_root, &name, &current_boot_id()?)?;
+    let scratch = config.scratch_root.join(name);
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&scratch)?;
     validate_scratch_metadata(&fs::symlink_metadata(&scratch)?, effective_uid()?, true)?;
-    let result = execute_in_scratch(config, request, &scratch, &token, cancel);
+    // A later process must see the evidence even if this process or host dies
+    // before receiving Docker's response. Preserve it on uncertain outcomes.
+    fs::File::open(&config.scratch_root)?.sync_all()?;
+    let result = execute_in_scratch(config, request, &scratch, token, cancel);
     if result.is_ok() {
         fs::remove_dir_all(&scratch)
             .map_err(|error| RunnerError::new(format!("scratch cleanup failed: {error}")))?;
+        fs::File::open(&config.scratch_root)?.sync_all()?;
+        fs::remove_file(marker)?;
+        fs::File::open(&config.scratch_root)?.sync_all()?;
     }
     result
 }
@@ -328,6 +596,8 @@ fn execute_in_scratch(
         &label,
         "--runtime",
         "runsc",
+        "--restart",
+        "no",
         "--network",
         "none",
         "--read-only",
@@ -488,6 +758,103 @@ fn bounded_text(stdout: &[u8], stderr: &[u8]) -> (String, String) {
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn scratch_inventory_leaves_recovery_evidence_in_place() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join(".rustforge-worker.lock"), "").unwrap();
+        assert!(check_scratch_inventory(root.path()).is_ok());
+        let orphan = root.path().join("rustforge-unfinished-job");
+        fs::create_dir(&orphan).unwrap();
+        assert!(check_scratch_inventory(root.path()).is_err());
+        assert!(orphan.is_dir());
+    }
+
+    const BEFORE_REBOOT: &str = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    const AFTER_REBOOT: &str = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const ORPHAN: &str = "rustforge-0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn recovery_requires_new_boot_and_matching_private_inventory() {
+        let root = tempfile::tempdir().unwrap();
+        let uid = effective_uid().unwrap();
+        let scratch = root.path().join(ORPHAN);
+        fs::create_dir(&scratch).unwrap();
+        fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(abandoned_sandbox(root.path(), AFTER_REBOOT, uid).is_err());
+
+        let marker = write_boot_marker(root.path(), ORPHAN, BEFORE_REBOOT).unwrap();
+        assert!(abandoned_sandbox(root.path(), BEFORE_REBOOT, uid).is_err());
+        let plan = abandoned_sandbox(root.path(), AFTER_REBOOT, uid)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.name, ORPHAN);
+        assert_eq!(plan.scratch, Some(scratch.clone()));
+        assert_eq!(plan.marker, marker);
+
+        fs::remove_dir(&scratch).unwrap();
+        symlink(root.path(), &scratch).unwrap();
+        assert!(abandoned_sandbox(root.path(), AFTER_REBOOT, uid).is_err());
+        fs::remove_file(&scratch).unwrap();
+        let plan = abandoned_sandbox(root.path(), AFTER_REBOOT, uid)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.scratch, None);
+        fs::write(&marker, "partial").unwrap();
+        assert!(abandoned_sandbox(root.path(), AFTER_REBOOT, uid).is_err());
+    }
+
+    #[test]
+    fn staging_startup_refuses_same_boot_recovery_before_connecting() {
+        let home = env::var_os("HOME").expect("home directory required for a private test root");
+        let root = tempfile::Builder::new()
+            .prefix("rustforge-startup-")
+            .tempdir_in(home)
+            .unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let marker = write_boot_marker(root.path(), ORPHAN, &current_boot_id().unwrap()).unwrap();
+        let config = RunnerConfig {
+            bundle_root: "/unused".into(),
+            scratch_root: root.path().into(),
+            image: String::new(),
+        };
+        let error =
+            crate::worker::start_staging(config, "deliberately invalid database URL").unwrap_err();
+        assert!(
+            error.to_string().contains("subsequent host boot"),
+            "{error}"
+        );
+        assert!(marker.is_file());
+    }
+
+    #[test]
+    fn recovery_only_matches_the_recorded_container_and_bind_mount() {
+        let project = Path::new("/var/lib/runner/scratch/workspace");
+        let id = "a".repeat(64);
+        let mut state = serde_json::json!({
+            "Id": id,
+            "Name": format!("/{ORPHAN}"),
+            "Config": { "Labels": {
+                "org.rustforge.runner": "1",
+                "org.rustforge.token": "0123456789abcdef0123456789abcdef",
+            }},
+            "HostConfig": { "Runtime": "runsc", "RestartPolicy": {"Name": "no"} },
+            "Mounts": [{
+                "Type": "bind",
+                "Source": project,
+                "Destination": "/workspace",
+                "RW": false,
+            }],
+        });
+        assert!(verify_recovery_container(&state, &id, ORPHAN, project).is_ok());
+        assert!(verify_recovery_container(&state, &id, ORPHAN, Path::new("/elsewhere")).is_err());
+        assert!(verify_recovery_container(&state, &"b".repeat(64), ORPHAN, project).is_err());
+        state["Mounts"][0]["RW"] = true.into();
+        assert!(verify_recovery_container(&state, &id, ORPHAN, project).is_err());
+        state["Mounts"][0]["RW"] = false.into();
+        state["Config"]["Labels"]["org.rustforge.token"] = "unrelated".into();
+        assert!(verify_recovery_container(&state, &id, ORPHAN, project).is_err());
+    }
 
     #[test]
     fn direct_execution_is_disabled_before_host_or_docker_access() {

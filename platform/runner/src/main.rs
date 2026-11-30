@@ -7,7 +7,8 @@ use std::{
 };
 
 use rustforge_web_runner::{
-    MAX_REQUEST_BYTES, RunRequest, RunnerConfig, check_runtime, execute_run, worker,
+    MAX_REQUEST_BYTES, RunRequest, RunnerConfig, check_host, check_runtime, execute_run,
+    recover_host, worker,
 };
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -17,13 +18,32 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("Configured Docker runsc runtime is available");
             return Ok(());
         }
+        [flag] if flag == "--check-host" => {
+            check_host(&RunnerConfig::from_env()?)?;
+            println!("Runner host inventory checks passed. Execution remains disabled.");
+            return Ok(());
+        }
+        [flag] if flag == "--recover-host" => {
+            recover_host(&RunnerConfig::from_env()?)?;
+            println!("Runner host recovery checks passed. Execution remains disabled.");
+            return Ok(());
+        }
+        [flag] if flag == "--staging-worker" => {
+            let database_url = env::var("RUSTFORGE_DATABASE_URL")?;
+            worker::start_staging(RunnerConfig::from_env()?, &database_url)?;
+            return Ok(());
+        }
         [flag] if flag == "--worker" => {
             let database_url = env::var("RUSTFORGE_DATABASE_URL")?;
             worker::run(RunnerConfig::from_env()?, &database_url)?;
             return Ok(());
         }
         [] => {}
-        _ => return Err("usage: rustforge-web-runner [--check-runtime|--worker]".into()),
+        _ => {
+            return Err(
+                "usage: rustforge-web-runner [--check-runtime|--check-host|--recover-host|--staging-worker|--worker]".into(),
+            );
+        }
     }
     let mut input = Vec::new();
     io::stdin()

@@ -1,12 +1,9 @@
 # RustForge runner
 
-**Execution is disabled**, including both `--worker` and the one-request CLI.
-Startup cannot prove exclusive ownership of the execution host, nor that all
-previous sandboxes and in-flight daemon requests have been reconciled. A crashed
-worker cannot enforce its wall timeout, so even a new job on the same host could
-overlap an orphan. Neither an operator flag nor `--check-runtime` bypasses this
-gate. The code below is a design under development, not an available execution
-service. Do not grant execution-function privileges or enable admission.
+**Website execution is disabled.** The one-request CLI and `--worker`
+remain disabled. The separate `--staging-worker` mode requires an explicitly
+registered host, a dedicated staging database and a restricted worker role.
+It must only be configured on a qualified dedicated host.
 
 The runner contains only two embedded, byte-pinned catalog releases, not all 52
 workspace challenges. A Linux/amd64 dedicated worker and
@@ -43,12 +40,6 @@ falls back to host execution or another OCI runtime. `--check-runtime` checks
 runtime registration only, not the scratch root, image, resource enforcement
 or isolation.
 
-For a one-request CLI invocation, write one UTF-8 JSON object to stdin and close it:
-
-```json
-{"challengeId":"beginner/01-calculator","version":"c58551bcf22e494ca08f8627136fe3dfab80d55f3e6ea83f4dbaaf3217bd89b3","action":"test","edits":[{"path":"tests/learner_example.rs","content":"#[test] fn example() {}"}]}
-```
-
 `action` is `check`, `run`, or `test`; `edits` defaults to `[]`. Fields not
 shown are rejected. Edits replace exact release-ACL source paths or add at most
 16 `tests/learner_<name>.rs` files, where `<name>` is 1–64 ASCII letters,
@@ -56,7 +47,7 @@ digits or underscores. Official tests and manifests cannot be edited. The total
 edit content is limited to 256 KiB and the JSON request to 2 MiB. Run uses only
 the release's fixed arguments; there is no user stdin or arbitrary argument API.
 
-Successful CLI operation returns exit 0 and one JSON line:
+Execution captures a structured result internally:
 
 ```json
 {"action":"test","status":"failed","exitCode":101,"stdout":"","stderr":""}
@@ -64,8 +55,8 @@ Successful CLI operation returns exit 0 and one JSON line:
 
 `status` is `passed`, `failed`, `timed_out`, `output_limit`, or `memory_limit`;
 `exitCode` is an integer or null. Output is lossy UTF-8, jointly limited to
-256 KiB. Invalid requests, runtime errors and cleanup errors return exit 1,
-no result JSON, and a diagnostic on stderr.
+256 KiB. The worker terminates on uncertain runtime or cleanup errors and leaves
+the lease quarantined for recovery.
 
 Containers are non-root, network-disabled, capability-dropped, read-only,
 offline and constrained to 2 CPUs, 768 MiB memory, 128 processes, 30 seconds
@@ -74,8 +65,7 @@ because Cargo must run compiled programs and test binaries; confinement relies
 on the sandbox and the other isolation controls, not on `noexec`.
 A successful operation removes the container and scratch
 directory; an ownership label prevents cleanup of unrelated containers. Uncertain
-errors preserve scratch for operator investigation. The CLI has no cancellation
-interface. Independent grading and automatic orphan reconciliation are not implemented.
+errors preserve scratch for operator investigation. Cancellation for queued runs is persisted in PostgreSQL.
 
 ## Durable jobs
 
@@ -92,15 +82,10 @@ events, owners, or existing function grants. A schema with an unexpected
 constraint name or unsupported historical terminal reason causes rollback; it
 must be investigated, not silently normalized.
 
-The functions are not public. For a future authorized deployment create distinct
-non-owner, non-superuser roles and grant `USAGE` on `rustforge_private` to
-each. Grant the trusted app role only `EXECUTE` on `job_enqueue`,
-`job_cancel`, `job_events`, and `job_get`; grant the worker role only
-`EXECUTE` on `job_claim`, `job_start`, `job_renew`, `job_append`, and
-`job_finalize`. Do not grant direct table access or `_job_event`; do not
-expose these functions through PostgREST or to anonymous/authenticated roles.
-The app must authenticate the supplied owner ID itself. Function ownership,
-the schema, migration role and database administrators remain trusted.
+The functions are private. A staging worker role needs the grants documented
+below. Keep table access, function ownership and administrative privileges with
+the migration owner. Never expose queue functions through PostgREST or grant them
+to anonymous/authenticated roles.
 
 `jobs` accepts a caller-created PostgreSQL `Client`. The worker accepts one
 explicit Unix socket on a trusted local server, or one TCP host using
@@ -119,7 +104,7 @@ exclusive sequence cursor; a call returns at most 100. Output is capped at
 480 events, 8 KiB per event and 256 KiB combined per run.
 Output must be valid PostgreSQL text (no NUL). Lifecycle events are separate.
 
-The disabled worker is intended to accept `RUSTFORGE_DATABASE_URL` as a libpq
+The staging worker accepts `RUSTFORGE_DATABASE_URL` as a libpq
 connection string with an explicit host. Its claim path validates the immutable
 revision against the two pinned releases and ACL before starting a sandbox;
 unsupported versions or invalid edits finalize as `invalid_request` while still
@@ -132,35 +117,52 @@ check, test and run actions report generic `failed`: a Cargo exit status alone
 cannot distinguish compilation failure from test or runtime failure.
 The worker exits on uncertain errors instead of claiming further jobs.
 
-**Quarantine is deliberate:** expired `leased`/`running` rows are never reclaimed,
-even when cancellation was requested. Previously attempted `queued` rows, possible
-under old 003 retry logic, are also never claimed or automatically finalized:
-cancellation records intent without declaring cleanup. Infrastructure failures
-are not retried.
-A crash, database outage, daemon error or failed cleanup may leave an active
-sandbox and a nonterminal run. No automatic reaper or reconciliation is provided.
-An operator must first stop and fence the exact worker (including any pending
-Docker requests), verify the trusted daemon and host, and inspect that run's
-persisted lease token, when one remains. Earlier retry logic cleared prior tokens,
-so previously attempted queued rows may have unidentifiable or multiple orphans;
-do not infer cleanup from their queued state or assume the current token identifies
-all prior attempts. Leave them quarantined unless an operator can independently
-prove every relevant sandbox and pending operation is gone. For the present worker,
-the corresponding container and private scratch directory
-are named `rustforge-<lease-token-without-hyphens>`; the container must also
-carry the matching `org.rustforge.token` label. Verify host, name, label and
-ownership before removing that exact container and scratch directory; never
-bulk-delete by label or touch unrelated containers. If the daemon or absence of
-pending requests cannot be verified, leave the run quarantined. After verified
-cleanup, an authorized database operator may mark the run terminal as
-`infrastructure_failure` (or `cancelled` when requested), clearing lease fields
-and appending a `finished` event transactionally using the private `_job_event`
-function. This is an administrative action, not a worker permission. Never reset
-the row to queued. Admission limits and a public run API are not implemented.
-The gate must remain in place until an implementation actually verifies exclusive
-host ownership and reconciliation, including pending daemon operations, before
-every startup and claim, and holds ownership through cleanup. It also needs
-independently qualified real gVisor, image, failure behavior and recovery.
+## Crash recovery and staging worker startup
+
+Apply `007_staging_worker_recovery.sql` after 004 in a dedicated staging database.
+The migration creates no worker registration and grants no worker or web
+privileges. The web migration command does not apply this migration. Fence every
+legacy claimant and revoke any legacy claim grants before configuring the staging
+worker. Legacy active jobs and previously attempted queued jobs require
+independent operator reconciliation and block the staging worker.
+
+The dedicated VM must run a single trusted Docker daemon. Keep its Linux machine
+ID and private scratch root persistent across reboots, and reserve both the root
+and Docker namespace for this worker. Record the actual `/etc/machine-id`, the
+canonical absolute scratch directory, its inode from `stat -c %i`, and the
+qualified Rust image digest in the singleton `staging_worker_host` row. Register
+only after the host and pinned image have been qualified. Do not reuse this
+registration or the worker credential on a different host.
+
+Grant the trusted, non-owner staging role only schema usage and these functions.
+Use a distinct credential and keep it on the dedicated worker host.
+
+```sql
+GRANT USAGE ON SCHEMA rustforge_private TO rustforge_staging_worker;
+GRANT EXECUTE ON FUNCTION
+  rustforge_private.job_staging_claim(text,text,text,text,integer),
+  rustforge_private.job_start(uuid,uuid),
+  rustforge_private.job_renew(uuid,uuid,integer),
+  rustforge_private.job_append(uuid,uuid,text,text),
+  rustforge_private.job_finalize(uuid,uuid,text)
+TO rustforge_staging_worker;
+```
+
+`--staging-worker` takes the host lock, reconciles the scratch and Docker
+inventories, and verifies the pinned image before connecting to PostgreSQL. It
+keeps the lock for its lifetime and checks the inventories again before each
+claim. The claim function verifies the registration, fences concurrent claims,
+and closes only expired staging leases assigned to that registered host. It
+records cancellation or infrastructure failure once. Recovered jobs are never
+retried automatically. A live lease blocks claiming until it expires.
+
+The runner fsyncs a boot marker before contacting Docker. When the marker
+belongs to the current boot, startup stops because Docker may still be handling
+a request from the old process. With the worker stopped, reboot the dedicated
+VM and restart the staging worker. You can also run `--recover-host` for
+host-only cleanup or `--check-host` for read-only inventory checks. Recovery
+checks the matching container ID, name, labels, runtime and workspace bind
+mount before deleting it. Unknown evidence blocks startup and needs an operator.
 
 Run `cargo test --manifest-path platform/runner/Cargo.toml` for unit tests.
 The ignored `jobs` integration test requires `RUSTFORGE_TEST_DATABASE_URL`
@@ -168,7 +170,7 @@ pointing to a fresh, disposable local PostgreSQL cluster; it creates schema and
 roles and must never run against an existing or production cluster. Run it
 with `cargo test --manifest-path platform/runner/Cargo.toml --test jobs -- --ignored`.
 The ignored runsc smoke test cannot pass while execution is disabled; it is not
-a mechanism for overriding the gate.
+a mechanism for overriding the gate. The staging recovery database test uses a separate fresh disposable cluster and runs with `--test staging_recovery -- --ignored`.
 The separate ignored `trusted_binary_can_execute_in_runner_tmpfs` test uses only
 the configured trusted Rust image, and can be run on a dedicated test host with
 `RUSTFORGE_RUNNER_IMAGE` set to its pinned digest. It does not bypass the worker
