@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ArrowUpRight, BookOpen, TerminalSquare, Bookmark } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import styles from "./home.module.css";
 import { CompilerExample } from "@/components/compiler-example";
 import { failureLabel, levelLabel } from "@/components/public/catalog-utils";
 import { getCatalog, getPreview } from "@/lib/catalog";
@@ -11,23 +14,31 @@ export default function Home() {
 
   return (
     <main className="public-page" id="main" tabIndex={-1}>
-      <section className="public-shell public-hero">
-        <div className="public-hero-copy">
+      <div className={styles.mast}><section className={`public-shell public-hero ${styles.hero}`}>
+        <div className="public-hero-copy enter-surface">
           <p className="hero-eyebrow">A hands-on Rust debugging lab</p>
-          <h1>Find the bug. Understand the Rust.</h1>
+          <h1>Find the bug. <span>Understand the Rust.</span></h1>
           <p>Explore broken Rust projects, trace failures, and learn from the code. Start with a compiler error or investigate a multi-file project.</p>
           <div className="public-actions">
-            <Link className="public-button public-button-primary" href="/challenges">Browse challenges <span aria-hidden="true">↗</span></Link>
-            <Link className="public-button" href="#practice">Try a starter</Link>
+            <Button asChild size="lg"><Link href="/challenges">Browse challenges <ArrowUpRight aria-hidden="true" data-icon="inline-end" /></Link></Button>
+            <Button asChild size="lg" variant="outline"><Link href="#practice">Try a starter</Link></Button>
           </div>
         </div>
-        <div className="public-hero-example">
+        <div className={`public-hero-example enter-surface ${styles.example}`}>
+          <p className={styles.exampleLabel}>From the diagnostics bench</p>
           {preview?.sample ? <CompilerExample preview={{
             files: preview.files.filter((file) => file.path === "src/lib.rs"),
             sample: { diagnostics: preview.sample.diagnostics },
           }} /> : null}
         </div>
-      </section>
+      </section></div>
+      <div className={styles.routebar}>
+        <nav className={`public-shell ${styles.routes}`} aria-label="Practice entry points">
+          <Link className={styles.route} href="/learn"><BookOpen size={19} aria-hidden="true" /><span><strong>Learning paths</strong><small>Build on what you know.</small></span></Link>
+          <Link className={styles.route} href="/challenges?availability=preview"><TerminalSquare size={19} aria-hidden="true" /><span><strong>Recorded starters</strong><small>Read real Cargo diagnostics.</small></span></Link>
+          <Link className={styles.route} href="/progress"><Bookmark size={19} aria-hidden="true" /><span><strong>My workspaces</strong><small>Pick up from your recent work.</small></span></Link>
+        </nav>
+      </div>
       <section className="public-practice" id="practice">
         <div className="public-shell public-practice-grid">
           <div>

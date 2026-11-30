@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiteNavLink } from "@/components/public/site-nav-link";
 import { AccountNavigation, SessionProvider } from "@/features/auth/session";
 import { PracticeWorkspaceLink } from "@/features/practice/practice-ui";
 import { getCatalog } from "@/lib/catalog";
@@ -31,10 +32,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               Rust Hunt
             </Link>
             <nav aria-label="Main navigation">
-              <Link href="/learn">Learn</Link>
-              <Link href="/challenges">Challenges</Link>
+              <SiteNavLink href="/learn">Learn</SiteNavLink>
+              <SiteNavLink href="/challenges">Challenges</SiteNavLink>
               <PracticeWorkspaceLink fallback="/workspaces/fundamentals/01-variables-and-mutability" challengeIds={workspaceIds} />
-              <Link href="/progress">My workspaces</Link>
+              <SiteNavLink href="/progress">My workspaces</SiteNavLink>
               <AccountNavigation />
             </nav>
           </div>

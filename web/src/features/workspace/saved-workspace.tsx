@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Download, RotateCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Preview } from "@/lib/catalog";
 import Workspace from "./workspace";
 import { api, ApiRequestError, draftPrefix, type AccountWorkspace } from "./account-draft";
@@ -71,19 +73,19 @@ function PinnedWorkspace({ workspace }: { workspace: AccountWorkspace }) {
   if (result.kind === "ready") return <Workspace preview={result.preview} account={workspace} />;
 
   return (
-    <main id="main" className="account-page" tabIndex={-1}>
+    <main id="main" className="account-page recovery-page enter-surface" tabIndex={-1}>
       <h1>{result.kind === "missing" ? "Pinned version unavailable" : "Workspace editor unavailable"}</h1>
       <p role="alert">{result.kind === "missing"
         ? "This deployment does not contain the original challenge version for your saved work."
         : "We loaded your saved work, but could not open its editor."}</p>
       <p>Export your saved files, notes, and any recovery copies stored in this browser.</p>
-      <button type="button" onClick={() => exportWorkspace(workspace)}>Export saved files</button>{" "}
-      <button type="button" aria-disabled={retrying}
+      <div className="recovery-actions"><Button type="button" onClick={() => exportWorkspace(workspace)}><Download aria-hidden="true" data-icon="inline-start" />Export saved files</Button>
+      <Button type="button" variant="outline" aria-disabled={retrying}
         onClick={() => {
           if (retrying) return;
           setRetrying(true);
           setAttempt((current) => current + 1);
-        }}>Retry loading editor</button>
+        }}><RotateCw aria-hidden="true" data-icon="inline-start" />Retry loading editor</Button></div>
       {retrying && <p role="status">Loading workspace editor…</p>}
     </main>
   );
@@ -124,12 +126,12 @@ function SavedRevision({ id }: { id: string }) {
       <h1>Unable to open workspace</h1>
       <p role="alert">{failure.message}</p>
       {failure.needsSignIn ? <Link href="/sign-in">Sign in</Link> : (
-        <button type="button" aria-disabled={retrying}
+        <Button type="button" variant="outline" aria-disabled={retrying}
           onClick={() => {
             if (retrying) return;
             setRetrying(true);
             setAttempt((current) => current + 1);
-          }}>Try again</button>
+          }}>Try again</Button>
       )}
       {retrying && <p role="status">Loading workspace…</p>}
     </main>

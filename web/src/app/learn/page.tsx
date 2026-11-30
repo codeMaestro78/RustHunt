@@ -24,7 +24,7 @@ export default function LearnPage() {
   });
 
   return <main className="public-page public-shell public-catalog" id="main" tabIndex={-1}>
-    <header className="public-page-intro">
+    <header className="public-page-intro enter-surface">
       <p className="public-eyebrow">Learning paths</p>
       <h1>Build your debugging practice.</h1>
       <p>Choose a level. Each path suggests a challenge based on what you have practiced and its prerequisites.</p>

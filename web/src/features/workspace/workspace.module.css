@@ -148,3 +148,7 @@
 @media (prefers-reduced-motion: reduce) { .utility, .primary { transition: none; } }
 
 .editorNotice { position: absolute; z-index: 2; bottom: .5rem; right: .5rem; max-width: min(28rem, 90%); margin: 0; padding: .5rem .7rem; border: 1px solid #aec0dd; background: #1d2c43; color: #fff; font-size: .8rem; }
+
+.top { border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
+.runBar { background: var(--surface); padding-inline: .65rem; border-inline: 1px solid var(--line); }
+.bench { box-shadow: 0 10px 28px #15191e14; }

@@ -24,7 +24,7 @@ test("practice and bookmarks update other tabs and change the learning path", as
   const practiced = page.getByRole("button", { name: "Mark practiced" });
   await practiced.press("Enter");
   await expect(practiced).toHaveAttribute("aria-pressed", "true");
-  await expect(firstTrack.getByRole("progressbar")).toHaveAttribute("value", "1");
+  await expect(firstTrack.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
   await expect(ownership).toContainText("Ready");
   await expect(firstTrack.getByRole("link", { name: /^Next:/ })).toBeVisible();
 
@@ -36,7 +36,7 @@ test("practice and bookmarks update other tabs and change the learning path", as
   await page.goto(warehouse);
   await expect(practiced).toHaveAttribute("aria-pressed", "true");
   await practiced.click();
-  await expect(firstTrack.getByRole("progressbar")).toHaveAttribute("value", "0");
+  await expect(firstTrack.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
 });
 
 test("a compact workspace uses a tabbable editor and exposes local commands", async ({ page }) => {
@@ -70,4 +70,18 @@ test("the editor and regression control fit within a 320px workspace", async ({ 
   }
   await addTest.click();
   await expect(source.getByRole("textbox", { name: "Test file name" })).toBeVisible();
+});
+
+test("learning path disclosure and feedback respect reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/learn");
+  const trigger = page.getByRole("button", { name: "View path challenges" }).first();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const panelId = await trigger.getAttribute("aria-controls");
+  await expect(page.locator(`[id="${panelId}"]`)).toHaveCSS("animation-name", "none");
+  await page.goto(warehouse);
+  await page.getByRole("button", { name: "Save for later" }).click();
+  await expect(page.getByText("Saved for later.", { exact: true })).toHaveCSS("animation-name", "none");
 });

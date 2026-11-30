@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { ArrowUpRight, Search, SlidersHorizontal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { failureLabel, levelLabel, levels } from "@/components/public/catalog-utils";
 import { getCatalog } from "@/lib/catalog";
 import "../public.css";
@@ -63,13 +67,14 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
 
   return (
     <main className="public-page public-shell public-catalog" id="main" tabIndex={-1}>
-      <header className="public-page-intro">
+      <header className="public-page-intro enter-surface">
         <p className="public-eyebrow">The challenge index</p>
         <h1>Find your next bug.</h1>
         <p>Choose an investigation across Rust fundamentals, multi-file projects, and debugging labs.</p>
       </header>
       <form className={`catalog-filter ${styles.filters}`} action="/challenges">
-        <label className="catalog-search">Search<input name="q" type="search" defaultValue={query} placeholder="Try borrowing or Cargo" maxLength={160} /></label>
+        <label className="catalog-search">Search<span className={styles.searchControl}><Search size={17} aria-hidden="true" />
+          <Input name="q" type="search" defaultValue={query} placeholder="Try borrowing or Cargo" maxLength={160} /></span></label>
         <label className={styles.topicFilter}>Topic<select name="topic" defaultValue={filters.topic}>
           <option value="">Any topic</option>
           {[...topics].sort(([, a], [, b]) => a.localeCompare(b)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -93,27 +98,27 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
           <option value="">Any availability</option>
           {Object.entries(availabilityOptions).filter(([value]) => value !== "local" || availability === "local").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <button className="public-button public-button-primary" type="submit">Apply filters</button>
+        <Button size="lg" type="submit"><SlidersHorizontal aria-hidden="true" data-icon="inline-start" />Apply filters</Button>
       </form>
       <div className="catalog-results" id="challenge-results">
-        <p>{challenges.length} {challenges.length === 1 ? "challenge" : "challenges"}</p>
+        <p aria-live="polite">{challenges.length} {challenges.length === 1 ? "challenge" : "challenges"}{hasFilters ? " found" : ""}</p>
         {hasFilters ? <Link className="public-text-link" href="/challenges">Clear filters</Link> : null}
       </div>
       {challenges.length > 0 ? (
-        <ul className="catalog-index" aria-label="Challenges">
+        <ul className={`catalog-index ${styles.results}`} aria-label="Challenges">
           {challenges.map((challenge) => (
             <li key={challenge.id}>
               <Link href={`/challenges/${challenge.id}`}>
                 <div className="catalog-index-title">
                   <strong>{challenge.title}</strong>
                 </div>
-                <span className="catalog-level">{levelLabel(challenge.level)}</span>
+                <Badge className="catalog-level" variant="secondary">{levelLabel(challenge.level)}</Badge>
                 <span className="catalog-kind">{failureLabel(challenge.kind)}</span>
                 <span className="public-meta">{challenge.minutes} min</span>
                 <span className={challenge.available ? "catalog-availability available" : "catalog-availability"}>
                   {challenge.executionAvailable ? "Live execution" : challenge.available ? "Recorded starter" : challenge.workspaceAvailable ? "Browser editor" : "Local Cargo"}
                 </span>
-                <span className="catalog-arrow" aria-hidden="true">↗</span>
+                <span className="catalog-arrow" aria-hidden="true"><ArrowUpRight size={17} /></span>
               </Link>
               {challenge.concepts.length > 0 && <div className={styles.topics}>
                 {challenge.concepts.slice(0, 3).map((concept) => (

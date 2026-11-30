@@ -47,3 +47,25 @@
     grid-column: 1 / -1;
   }
 }
+
+.filters:global(.catalog-filter) {
+  align-items: end;
+  padding: clamp(.85rem, 3vw, 1.35rem);
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.filters label { min-width: 0; }
+.searchControl { display: grid; align-items: center; position: relative; }
+.searchControl svg { position: absolute; inset-inline-start: .8rem; color: var(--muted); pointer-events: none; }
+.filters .searchControl > input { padding-inline-start: 2.35rem; }
+.filters button { white-space: normal; }
+.results { border-radius: .55rem; background: var(--surface); }
+.results li > a { padding-inline: .8rem; }
+.results li:nth-child(even) { background: color-mix(in srgb, var(--surface-raised) 42%, var(--surface)); }
+.results li > a:hover { background: var(--surface-hover); }
+.results .topics { padding-inline: .8rem; }
+.results .topic { text-decoration: none; }
+@media (max-width: 30rem) {
+  .filters button { grid-column: 1 / -1; }
+}

@@ -4,6 +4,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Markdown from "react-markdown";
+import { Download, CloudUpload } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useSessionStatus } from "@/features/auth/session";
 import type { Preview, Sample, WorkspaceFile } from "@/lib/catalog";
 import CodeEditor, { type SourceJump } from "./code-editor";
@@ -70,7 +72,7 @@ function PreviewEditor({ preview, practiceActions }: { preview: Preview; practic
   return <WorkspaceEditor preview={preview} practiceActions={practiceActions} {...local} update={(apply) => {
     local.update((previous) => { const next = apply(previous); latest.current = next; return next; });
   }} persistence={<div className={styles.persistence}>
-    <button className={styles.utility} disabled={busy} onClick={create}>{busy ? "Creating…" : "Create account workspace"}</button>
+    <Button variant="outline" disabled={busy} onClick={create}><CloudUpload aria-hidden="true" data-icon="inline-start" />{busy ? "Creating…" : "Create account workspace"}</Button>
     {session === "signed-out" && <Link href="/sign-in">Sign in</Link>}
     <p>Account saves sync files, journal, and hints. This browser draft stays here.</p>
     {local.recoveries.length > 0 && <details><summary>Recover a preview draft ({local.recoveries.length})</summary>
@@ -222,7 +224,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
             <span aria-hidden="true" className={saved ? styles.savedDot : styles.unsavedDot} />
             {saved ? changed || draft.journal || hintCount ? "Draft saved in this browser" : "Starter open" : "Draft in memory only"}
           </span>
-          <button type="button" className={styles.utility} onClick={exportDraft}>Export</button>
+          <Button type="button" variant="outline" onClick={exportDraft}><Download aria-hidden="true" data-icon="inline-start" />Export</Button>
         </div>
       </header>
       {practiceActions}
