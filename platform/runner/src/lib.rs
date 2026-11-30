@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod bundle;
+pub mod host_lock;
 pub mod jobs;
 mod process;
 mod sandbox;
@@ -10,7 +11,7 @@ use std::{error::Error, fmt};
 
 use serde::{Deserialize, Serialize};
 
-pub use sandbox::{RunnerConfig, check_runtime, execute_run};
+pub use sandbox::{RunnerConfig, check_host, check_runtime, execute_run, recover_host};
 
 pub const MAX_EDIT_BYTES: usize = 256 * 1024;
 pub const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;

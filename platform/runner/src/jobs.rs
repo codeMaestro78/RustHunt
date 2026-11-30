@@ -108,6 +108,23 @@ pub fn claim_run(db: &mut Client, lease_seconds: i32) -> Result<Option<Lease>> {
         "SELECT run_id::text, lease_token::text, workspace_id::text, revision_id::text, challenge_id, version, action, files::text, attempt FROM rustforge_private.job_claim($1)",
         &[&lease_seconds],
     ).map_err(db_error)?;
+    decode_lease(row)
+}
+
+pub(crate) fn staging_claim(
+    db: &mut Client,
+    host: &crate::sandbox::StagingHost<'_>,
+    image: &str,
+    lease_seconds: i32,
+) -> Result<Option<Lease>> {
+    let row = db.query_opt(
+        "SELECT run_id::text, lease_token::text, workspace_id::text, revision_id::text, challenge_id, version, action, files::text, attempt FROM rustforge_private.job_staging_claim($1,$2,$3,$4,$5)",
+        &[&host.machine_id, &host.scratch_path, &host.scratch_inode, &image, &lease_seconds],
+    ).map_err(db_error)?;
+    decode_lease(row)
+}
+
+fn decode_lease(row: Option<postgres::Row>) -> Result<Option<Lease>> {
     row.map(|row| {
         let action: String = row.get(6);
         let action = match action.as_str() {

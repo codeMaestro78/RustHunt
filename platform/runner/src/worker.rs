@@ -44,14 +44,20 @@ fn connect(config: &DatabaseConfig) -> Result<Client> {
     .map_err(|e| RunnerError::new(format!("worker database unavailable: {e}")))
 }
 
-pub fn run(config: RunnerConfig, database_url: &str) -> Result<()> {
-    sandbox::ensure_host_safety()?;
+pub fn run(_config: RunnerConfig, _database_url: &str) -> Result<()> {
+    Err(RunnerError::new(
+        "execution disabled: use the dedicated staging worker",
+    ))
+}
+
+pub fn start_staging(config: RunnerConfig, database_url: &str) -> Result<()> {
+    let host = sandbox::StagingHost::acquire(&config)?;
     let ca = std::env::var_os("RUSTFORGE_DATABASE_CA_CERT");
     let db_config = database_config(database_url, ca.as_deref().map(Path::new))?;
     let mut db = connect(&db_config)?;
-    sandbox::check_runtime()?;
     loop {
-        let Some(lease) = jobs::claim_run(&mut db, LEASE_SECONDS)? else {
+        host.verify_clean()?;
+        let Some(lease) = jobs::staging_claim(&mut db, &host, &config.image, LEASE_SECONDS)? else {
             thread::sleep(Duration::from_secs(1));
             continue;
         };
@@ -73,7 +79,7 @@ pub fn run(config: RunnerConfig, database_url: &str) -> Result<()> {
             }
             continue;
         }
-        execute_claim(&mut db, &db_config, &config, lease, request)?;
+        execute_claim(&mut db, &db_config, &host, lease, request)?;
     }
 }
 
@@ -148,7 +154,7 @@ fn preflight_lease(lease: &Lease) -> Result<RunRequest> {
 fn execute_claim(
     db: &mut Client,
     db_config: &DatabaseConfig,
-    config: &RunnerConfig,
+    host: &sandbox::StagingHost<'_>,
     lease: Lease,
     request: RunRequest,
 ) -> Result<()> {
@@ -177,26 +183,17 @@ fn execute_claim(
         }
     });
 
-    let (result_tx, result_rx) = mpsc::channel();
-    let job_config = RunnerConfig {
-        bundle_root: config.bundle_root.clone(),
-        scratch_root: config.scratch_root.clone(),
-        image: config.image.clone(),
-    };
-    let token = lease.token.clone();
-    let job_cancel = Arc::clone(&cancel);
-    thread::spawn(move || {
-        let _ = result_tx.send(sandbox::execute_job(
-            &job_config,
-            request,
-            &token,
-            &job_cancel,
-        ));
-    });
-
-    let outcome = monitor(&beats_rx, &result_rx, &cancel, HEARTBEAT_DEADLINE);
-    done.store(true, Ordering::SeqCst);
-    let result = outcome?;
+    let result = thread::scope(|scope| {
+        let (result_tx, result_rx) = mpsc::channel();
+        let job_cancel = Arc::clone(&cancel);
+        let token = &lease.token;
+        scope.spawn(move || {
+            let _ = result_tx.send(host.execute_job(request, token, &job_cancel));
+        });
+        let outcome = monitor(&beats_rx, &result_rx, &cancel, HEARTBEAT_DEADLINE);
+        done.store(true, Ordering::SeqCst);
+        outcome
+    })?;
     for (kind, text) in [
         ("stdout", result.stdout.as_str()),
         ("stderr", result.stderr.as_str()),
