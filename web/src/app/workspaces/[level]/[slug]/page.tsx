@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCatalog, getPreview } from "@/lib/catalog";
+import { PracticeWorkspaceActions, PracticeWorkspaceVisit } from "@/features/practice/practice-ui";
 import Workspace from "@/features/workspace/workspace";
 
 type Props = { params: Promise<{ level: string; slug: string }> };
@@ -21,5 +22,9 @@ export default async function WorkspacePage({ params }: Props) {
   const { level, slug } = await params;
   const preview = getPreview(`${level}/${slug}`);
   if (!preview) notFound();
-  return <Workspace key={preview.version} preview={preview} />;
+  const { id } = preview.challenge;
+  return <>
+    <PracticeWorkspaceVisit challengeId={id} />
+    <Workspace key={preview.version} preview={preview} practiceActions={<PracticeWorkspaceActions challengeId={id} />} />
+  </>;
 }

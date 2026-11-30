@@ -1,0 +1,61 @@
+.note {
+  max-width: 65ch;
+  padding: .85rem 1rem;
+  border-inline-start: 3px solid var(--rust);
+  background: #f1ede6;
+}
+
+.tracks {
+  list-style: none;
+  padding: 0;
+  margin-block: 2rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.tracks > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, .55fr);
+  gap: .8rem 2rem;
+  padding-block: 1.35rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tracks h2, .history h2, .history h3 { margin: 0; }
+.tracks p, .history p { margin-block: .4rem; color: var(--muted); }
+.tracks span, .history li span { color: var(--muted); font-size: .88rem; }
+.tracks > li > div:nth-child(2) { display: grid; gap: .65rem; align-content: center; }
+.tracks progress { display: block; width: min(100%, 18rem); height: .55rem; margin-block-start: .5rem; accent-color: var(--action); }
+
+.tracks details { grid-column: 1 / -1; }
+.tracks summary { display: list-item; width: fit-content; cursor: pointer; color: var(--action); padding-block: .4rem; }
+.tracks details ol { margin-block: .35rem .75rem; padding-inline-start: 1.55rem; }
+.tracks details li { padding-block: .3rem; }
+.tracks details li span { display: block; overflow-wrap: anywhere; }
+
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .9rem; border-top: 1px solid var(--line); padding-block: .5rem; }
+.actions > div { display: flex; flex-wrap: wrap; gap: .45rem; }
+.actions button {
+  min-height: 44px;
+  padding: .4rem .7rem;
+  border: 1px solid var(--action);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: .86rem;
+  cursor: pointer;
+}
+.actions button[aria-pressed=true] { background: var(--action); color: white; }
+.actions p, .actions > span { margin: 0; font-size: .85rem; }
+.actions > span:empty { position: absolute; }
+
+.history { margin-block: 2rem; border-block: 1px solid var(--line); padding-block: 1.15rem; }
+.history h2 { font-size: 1.35rem; }
+.history h3 { margin-block-start: 1.15rem; font-size: 1rem; }
+.history ul { padding: 0; margin-block: .35rem 0; list-style: none; }
+.history li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; padding: .45rem 0; }
+.history li + li { border-top: 1px solid var(--line); }
+
+@media (max-width: 600px) {
+  .tracks > li { grid-template-columns: 1fr; }
+}

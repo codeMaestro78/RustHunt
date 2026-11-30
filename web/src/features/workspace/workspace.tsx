@@ -42,11 +42,11 @@ function resultLabel(status: string) {
   } as Record<string, string>)[status] ?? status.replaceAll("_", " ");
 }
 
-export default function Workspace({ preview, account }: { preview: Preview; account?: AccountWorkspace }) {
-  return account ? <AccountEditor preview={preview} account={account} /> : <PreviewEditor preview={preview} />;
+export default function Workspace({ preview, account, practiceActions }: { preview: Preview; account?: AccountWorkspace; practiceActions?: React.ReactNode }) {
+  return account ? <AccountEditor preview={preview} account={account} /> : <PreviewEditor preview={preview} practiceActions={practiceActions} />;
 }
 
-function PreviewEditor({ preview }: { preview: Preview }) {
+function PreviewEditor({ preview, practiceActions }: { preview: Preview; practiceActions?: React.ReactNode }) {
   const local = useDraft(preview.challenge.id, preview.version);
   const session = useSessionStatus();
   const latest = useRef(local.draft);
@@ -67,13 +67,12 @@ function PreviewEditor({ preview }: { preview: Preview }) {
       setBusy(false);
     }
   }
-  return <WorkspaceEditor preview={preview} {...local} update={(apply) => {
+  return <WorkspaceEditor preview={preview} practiceActions={practiceActions} {...local} update={(apply) => {
     local.update((previous) => { const next = apply(previous); latest.current = next; return next; });
   }} persistence={<div className={styles.persistence}>
     <button className={styles.utility} disabled={busy} onClick={create}>{busy ? "Creating…" : "Create account workspace"}</button>
     {session === "signed-out" && <Link href="/sign-in">Sign in</Link>}
-    {session === "unavailable" && <span>Sign-in status unavailable.</span>}
-    <p>Creating a workspace keeps this browser draft as a separate recovery copy. Save the workspace to sync your files, journal, and hints to your account.</p>
+    <p>Account saves sync files, journal, and hints. This browser draft stays here.</p>
     {local.recoveries.length > 0 && <details><summary>Recover a preview draft ({local.recoveries.length})</summary>
       <p>These browser-only copies are preserved when another tab or session edits the preview. Export before switching if needed.</p>
       {local.recoveries.map((key, index) => <button key={key} disabled={!local.saved} className={styles.utility} onClick={() => local.recover(key)}>Recover preview draft {index + 1}</button>)}
@@ -105,7 +104,7 @@ function AccountEditor({ preview, account }: { preview: Preview; account: Accoun
   </div>} />;
 }
 
-function WorkspaceEditor({ preview, draft, update, saved, persistence }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode }) {
+function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceActions }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode; practiceActions?: React.ReactNode }) {
   const { challenge } = preview;
   useEffect(() => {
     if (saved) return;
@@ -226,19 +225,26 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence }: { previ
           <button type="button" className={styles.utility} onClick={exportDraft}>Export</button>
         </div>
       </header>
+      {practiceActions}
       {persistence}
       <div className={styles.runBar}>
         <p>{hasRecordings
           ? <><strong>Starter recordings.</strong> Captured results use the original starter; your edits and regression tests are not run.</>
           : <><strong>Browser execution unavailable.</strong> Edit and save locally; no starter results have been recorded for this challenge.</>}</p>
-        <div className={styles.runActions} aria-label="Starter recordings">
-          {(Object.keys(actions) as Action[]).map((action) => (
-            <button key={action} type="button"
-              disabled={!preview.samples?.[action] && preview.sample?.action !== action}
-              className={action === preview.sample?.action ? styles.primary : styles.utility}
-              onClick={() => showSample(action)}
-            >{actions[action]} starter</button>
-          ))}
+        <div className={styles.runActions}>
+          {(Object.keys(actions) as Action[])
+            .filter((action) => preview.samples?.[action] || preview.sample?.action === action)
+            .map((action) => (
+              <button key={action} type="button"
+                className={action === preview.sample?.action ? styles.primary : styles.utility}
+                onClick={() => showSample(action)}
+              >{actions[action]} starter</button>
+            ))}
+          <details className={styles.localCommands}>
+            <summary>Check and test locally</summary>
+            <p>From a checkout of RustHunt, apply your edits to the challenge files, then run:</p>
+            <pre tabIndex={0}>{`cargo run --locked -p rustforge -- check ${challenge.id}\ncargo run --locked -p rustforge -- test ${challenge.id}`}</pre>
+          </details>
         </div>
       </div>
       <nav className={styles.mobileNav} aria-label="Workspace panels">
@@ -353,7 +359,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence }: { previ
                 if (!file.editable || original) return;
                 update((previous) => ({ ...previous, files: { ...previous.files, [file.path]: value } }));
               }} />
-            <footer className={styles.editorFoot}><span>Rust · UTF-8</span><span>Escape leaves the desktop editor</span></footer>
+            <footer className={styles.editorFoot}><span>Rust · UTF-8</span><span>Escape exits the enhanced editor</span></footer>
           </div>
         </section>
         <section className={styles.console} aria-label="Run results" data-visible={panel === "Output"}>

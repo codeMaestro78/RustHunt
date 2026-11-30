@@ -470,12 +470,3 @@
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-
-.learning-note { max-width: 70ch; padding: .9rem 1rem; border-left: 3px solid var(--rust); background: #f1ede6; color: var(--ink); }
-.learning-paths { padding: 0; margin: 2.5rem 0 0; list-style: none; border-top: 1px solid var(--line); }
-.learning-paths li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(12rem, .6fr); gap: 1rem; align-items: start; padding: 1.5rem 0; border-bottom: 1px solid var(--line); }
-.learning-number { color: var(--rust); font: 500 .85rem var(--mono); }
-.learning-paths h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.025em; }
-.learning-paths p { margin: .4rem 0; max-width: 55ch; color: var(--muted); }
-.learning-links { display: grid; gap: .5rem; font-size: .9rem; }
-@media (max-width: 600px) { .learning-paths li { grid-template-columns: 2rem minmax(0, 1fr); } .learning-links { grid-column: 2; } }

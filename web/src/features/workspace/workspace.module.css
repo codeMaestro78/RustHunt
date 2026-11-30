@@ -10,7 +10,10 @@
 .runBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 10px 0; }
 .runBar p { margin: 0; font-size: 13px; color: var(--muted); }
 .runBar strong { color: var(--ink); }
-.runActions { display: flex; gap: 6px; flex-wrap: wrap; }
+.runActions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.localCommands { min-width: 0; max-width: 100%; font-size: 13px; }
+.localCommands summary { color: var(--action); cursor: pointer; min-height: 38px; padding: 9px; }
+.localCommands pre { max-width: min(38rem, 100%); margin: .5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .utility,.primary { border: 1px solid var(--line); border-radius: 3px; min-height: 38px; padding: 6px 12px; background: white; color: var(--ink); font-size: 13px; font-weight: 620; white-space: nowrap; }
 .primary { background: var(--action); border-color: var(--action); color: white; }
 .utility:hover { border-color: var(--action); }
@@ -63,7 +66,7 @@
 .file:hover { background: #253753; }
 .fileGlyph { color: var(--focus); font-size: 10px; width: 15px; flex-shrink: 0; }
 .lock { margin-left: auto; color: #b4c2d9; }
-.editColumn { display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-width: 0; min-height: 0; }
+.editColumn { display: grid; grid-template-rows: auto minmax(0,1fr) auto; grid-template-columns: minmax(0,1fr); min-width: 0; min-height: 0; }
 .editorTitle { min-height: 45px; display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 10px; align-items: center; border-bottom: 1px solid var(--dark-line); }
 .editorTitle button { color: var(--editor-text); background: transparent; border: 0; padding: 4px; }
 .briefToggle { font-size: 11px; }
@@ -107,6 +110,7 @@
   .controls { flex-direction: column-reverse; align-items: flex-end; text-align: right; max-width: 135px; gap: 4px; }
   .runBar { align-items: flex-start; flex-direction: column; }
   .utility,.primary { min-height: 42px; }
+  .editorFoot span:last-child { display: none; }
   .mobileNav { display: flex; gap: 2px; border-top: 1px solid var(--line); }
   .mobileNav button { flex: 1; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink); padding: 9px 5px; min-height: 44px; font-size: 13px; }
   .mobileNav button[aria-pressed=true] { border-color: var(--action); font-weight: 650; color: var(--action); }
@@ -123,7 +127,6 @@
   .consoleBody { max-height: 460px; }
 }
 @media (max-width: 460px) {
-  .editorFoot span:last-child { display: none; }
   .editorTitle { padding-inline: 6px; }
   .editorTitle .returnButton { padding: 3px; }
   .top h1 { font-size: 23px; }

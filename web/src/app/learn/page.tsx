@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getCatalog } from "@/lib/catalog";
 import { levels } from "@/components/public/catalog-utils";
+import { LearningPaths } from "@/features/practice/practice-ui";
 import "../public.css";
 
 export const metadata: Metadata = { title: "Learning paths" };
@@ -17,24 +17,18 @@ const descriptions: Record<string, string> = {
 
 export default function LearnPage() {
   const catalog = getCatalog();
+  const tracks = levels.flatMap(([id, label]) => {
+    const challenges = catalog.filter((challenge) => challenge.level === id && challenge.workspaceAvailable)
+      .map(({ id, title, minutes, prerequisites }) => ({ id, title, minutes, prerequisites }));
+    return challenges.length ? [{ id, label, description: descriptions[id], challenges }] : [];
+  });
+
   return <main className="public-page public-shell public-catalog" id="main" tabIndex={-1}>
     <header className="public-page-intro">
       <p className="public-eyebrow">Learning paths</p>
       <h1>Build your debugging practice.</h1>
-      <p>Choose a level that fits your experience. Each challenge lists its own prerequisites, so you can follow the path at your pace.</p>
+      <p>Choose a level. Each path suggests a challenge based on what you have practiced and its prerequisites.</p>
     </header>
-    <p className="learning-note">Your saved workspaces are available under My workspaces. Challenge completion is not tracked yet.</p>
-    <ol className="learning-paths">
-      {levels.map(([id, label], index) => {
-        const challenges = catalog.filter((challenge) => challenge.level === id);
-        if (!challenges.length) return null;
-        const first = challenges[0];
-        return <li key={id}>
-          <span className="learning-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-          <div><h2>{label}</h2><p>{descriptions[id]}</p><span className="public-meta">{challenges.length} challenges</span></div>
-          <div className="learning-links"><Link href={`/challenges?level=${id}`}>Explore {label.toLowerCase()}</Link><Link href={`/challenges/${first.id}`}>Start: {first.title}</Link></div>
-        </li>;
-      })}
-    </ol>
+    <LearningPaths tracks={tracks} />
   </main>;
 }

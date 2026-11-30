@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountNavigation, SessionProvider } from "@/features/auth/session";
+import { PracticeWorkspaceLink } from "@/features/practice/practice-ui";
+import { getCatalog } from "@/lib/catalog";
 import "@fontsource-variable/instrument-sans";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
@@ -10,6 +12,8 @@ export const metadata: Metadata = {
   title: { default: "Rust Hunt — Learn Rust by debugging it", template: "%s | Rust Hunt" },
   description: "Read, reproduce, and debug real Rust projects.",
 };
+
+const workspaceIds = getCatalog().filter(({ workspaceAvailable }) => workspaceAvailable).map(({ id }) => id);
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -29,7 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <nav aria-label="Main navigation">
               <Link href="/learn">Learn</Link>
               <Link href="/challenges">Challenges</Link>
-              <Link href="/workspaces/fundamentals/01-variables-and-mutability">Workspace</Link>
+              <PracticeWorkspaceLink fallback="/workspaces/fundamentals/01-variables-and-mutability" challengeIds={workspaceIds} />
               <Link href="/progress">My workspaces</Link>
               <AccountNavigation />
             </nav>
