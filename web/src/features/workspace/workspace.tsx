@@ -323,12 +323,12 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
     setPanel("Output");
   }
 
-  function openDiagnostic(diagnostic: Sample["diagnostics"][number] | RunDiagnostic, fromLiveRun = false) {
+  function openDiagnostic(diagnostic: Sample["diagnostics"][number] | RunDiagnostic, runSnapshot = false) {
     const entry = files.find(({ path }) => path === diagnostic.path);
-    if (!entry) return;
-    setFilePath(entry.path);
+    if (!entry && !(runSnapshot && liveRun && Object.hasOwn(liveRun.snapshot, diagnostic.path))) return;
+    setFilePath(diagnostic.path);
     setOriginal(true);
-    setFromRun(fromLiveRun);
+    setFromRun(runSnapshot);
     setJump({ ...diagnostic });
     setPanel("Code");
   }
@@ -488,17 +488,18 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
                   if (entry) openFile(entry);
                 }}>
                   {files.map((entry) => <option key={entry.path} value={entry.path}>{entry.path}{entry.editable ? "" : " (read-only)"}</option>)}
+                  {fromRun && !files.some((entry) => entry.path === file.path) && <option value={file.path}>{file.path} (run revision)</option>}
                 </select>
               </label>
               <button id="editor-exit" type="button" className={styles.sourcePath}
                 onClick={() => document.querySelector<HTMLElement>("[aria-label='Source editor, " + file.path + "']")?.focus()}>
                 {file.path}
               </button>
-              <span className={styles.readState}>{original ? "Starter revision" : !file.editable ? "Read-only" : "Editable"}</span>
+              <span className={styles.readState}>{original ? (fromRun ? "Run revision" : "Starter revision") : !file.editable ? "Read-only" : "Editable"}</span>
               <button type="button" className={styles.addTest} aria-expanded={addingTest}
                 onClick={() => { setAddingTest(!addingTest); setTestError(""); }}>Add regression test</button>
               {original && <button type="button" className={styles.returnButton} onClick={() => {
-                setOriginal(false); setJump(null);
+                setOriginal(false); setFromRun(false); setJump(null);
               }}>Open current file</button>}
               {addingTest && <form className={styles.testForm} onSubmit={(event) => { event.preventDefault(); addTest(); }}>
                 <label htmlFor="learner-test-name">Test file name</label>
@@ -512,7 +513,7 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
                 {testError && <span id="learner-test-error" role="alert">{testError}</span>}
               </form>}
             </div>
-            <CodeEditor path={file.path} modelKey={`${file.path}:${original ? "starter" : "draft"}`}
+            <CodeEditor path={file.path} modelKey={`${file.path}:${original ? (fromRun ? `run-${liveRun?.id}` : "starter") : "draft"}`}
               text={text} readOnly={original || !file.editable} jump={jump}
               onChange={(value) => {
                 if (!file.editable || original) return;

@@ -1,5 +1,5 @@
 //! Run only against a fresh disposable PostgreSQL database; creates private schema.
-use postgres::{Client, NoTls};
+use postgres::{Client, Config, NoTls, config::Host};
 use std::{
     sync::{Arc, Barrier},
     thread,
@@ -9,7 +9,18 @@ use std::{
 #[ignore = "requires RUSTFORGE_TEST_DATABASE_URL for a fresh disposable PostgreSQL cluster"]
 fn admission_limits_and_revision_ownership_are_atomic() {
     let url = std::env::var("RUSTFORGE_TEST_DATABASE_URL").unwrap();
+    let config: Config = url.parse().expect("valid test database URL");
+    assert!(
+        config.get_hostaddrs().is_empty()
+            && matches!(config.get_hosts(), [Host::Tcp(host)] if host == "127.0.0.1" || host == "::1"),
+        "admission tests require a disposable loopback database"
+    );
     let mut db = Client::connect(&url, NoTls).unwrap();
+    let empty: bool = db
+        .query_one("SELECT to_regnamespace('rustforge_private') IS NULL", &[])
+        .unwrap()
+        .get(0);
+    assert!(empty, "admission tests require a fresh database");
     db.batch_execute(include_str!("../../db/migrations/001_workspaces.sql"))
         .unwrap();
     db.batch_execute(include_str!("../../db/migrations/002_interviews.sql"))

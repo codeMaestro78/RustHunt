@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
@@ -135,7 +134,10 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
         SELECT id, workspace_id, frozen_revision_id, now(), 'submitted' FROM rustforge_private.interviews;
       COMMIT;`);
     expect((await admin.query("SELECT rustforge_private.prune_practice_revisions() AS count")).rows[0].count).toBe(4);
-    await admin.query(await readFile(resolve("../platform/db/migrations/003_runs.sql"), "utf8"));
+    for (let i = 0; i < 2; i++) {
+      const upgrade = await runMigration(database!, "--staging-runs");
+      expect(upgrade.code, upgrade.output).toBe(0);
+    }
     await admin.query(`INSERT INTO rustforge_private.runs (owner_id, request_key, workspace_id, revision_id, challenge_id, version, action)
       SELECT owner_id, 'retention-fixture', workspace_id, revision_id, 'retention', repeat('a',64), 'check'
       FROM retention_fixture WHERE kind = 'practice' AND n = 2`);

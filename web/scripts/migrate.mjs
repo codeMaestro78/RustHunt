@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql", "009_revision_retention.sql"];
-// Appended after the existing ledger prefix so databases already on practice-only migrations upgrade in place.
-const runnerMigrations = ["003_runs.sql", "004_runs_fail_closed.sql", "006_run_admission.sql"];
+// Append after the existing ledger prefix, including databases already on 005.
+const runnerMigrations = ["003_runs.sql", "004_runs_fail_closed.sql", "006_run_admission.sql", "007_staging_worker_recovery.sql"];
 const migrationRoot = new URL("../../platform/db/migrations/", import.meta.url);
 const appRole = "rustforge_app";
 

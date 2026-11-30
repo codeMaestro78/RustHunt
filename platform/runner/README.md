@@ -169,8 +169,9 @@ The ignored `jobs` integration test requires `RUSTFORGE_TEST_DATABASE_URL`
 pointing to a fresh, disposable local PostgreSQL cluster; it creates schema and
 roles and must never run against an existing or production cluster. Run it
 with `cargo test --manifest-path platform/runner/Cargo.toml --test jobs -- --ignored`.
-The ignored runsc smoke test cannot pass while execution is disabled; it is not
-a mechanism for overriding the gate. The staging recovery database test uses a separate fresh disposable cluster and runs with `--test staging_recovery -- --ignored`.
+The admission and staging recovery database tests also require fresh disposable
+databases. Run them with `--test admission -- --ignored` and
+`--test staging_recovery -- --ignored` against separate databases.
 The separate ignored `trusted_binary_can_execute_in_runner_tmpfs` test uses only
 the configured trusted Rust image, and can be run on a dedicated test host with
 `RUSTFORGE_RUNNER_IMAGE` set to its pinned digest. It does not bypass the worker

@@ -29,10 +29,18 @@ practice. Both `.env` files are ignored by Git.
 
 For an isolated staging database, run `npm run db:migrate -- --staging-runs`
 from `web/` using staging credentials. This extends the existing workspace
-ledger with 003, 004 and 006 and grants the web role only run status, event
+ledger with 003, 004, 006, and 007 and grants the web role only run status, event
 history, recovery and cancellation. Reuse the same flag for staging reruns.
 The web role cannot admit or claim jobs. This setup does not provision a worker
 login or enable learner execution.
+
+The run API integration suite uses a separate disposable, TLS-enabled local
+database named `rusthunt_run_api_test`. Supply its administrator and restricted
+application connection strings as `RUSTFORGE_RUN_TEST_ADMIN_URL` and
+`RUSTFORGE_RUN_TEST_APP_URL`. The suite seeds the schema and creates the
+`rustforge_run_test_app` role, then checks owner scoping and recovery with a
+local authentication fixture. Run it from `web/` with
+`npx playwright test -c playwright.runs.config.ts`.
 
 For local development with a Supabase session-pooler URL, run
 `npm run db:prepare-local` from `web/` after migration. It verifies the
