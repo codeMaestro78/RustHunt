@@ -1,0 +1,2 @@
+import { defineConfig } from "@playwright/test";
+export default defineConfig({ testDir: "./run-ui-tests", workers: 1, outputDir: "./test-results/run-ui", use: { baseURL: "http://127.0.0.1:3491", viewport: { width: 390, height: 844 } }, webServer: { command: "RUSTFORGE_TEST_DIST_DIR=test-results/run-ui-next npm run dev -- --port 3491", url: "http://127.0.0.1:3491", reuseExistingServer: false, timeout: 120000 } });

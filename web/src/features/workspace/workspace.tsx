@@ -14,6 +14,7 @@ import StarterDiff from "./starter-diff";
 import { useDraft } from "./use-draft";
 import { api, draftPrefix, useAccountDraft, type AccountWorkspace } from "./account-draft";
 import type { Draft } from "./use-draft";
+import { parseCargoDiagnostics, type RunDiagnostic } from "@/lib/runs/cargo-diagnostics";
 import styles from "./workspace.module.css";
 
 type Panel = "Brief" | "Code" | "Output" | "Journal";
@@ -97,7 +98,7 @@ function AccountEditor({ preview, account }: { preview: Preview; account: Accoun
     const presenceChanged = learnerTestPath.test(path) && localHasFile !== accountHasFile;
     return { path, content, remote, editable: true, accountHasFile, presenceChanged };
   }) : [];
-  return <WorkspaceEditor preview={preview} {...local} accountSync={local.dirty ? "pending" : "synced"} persistence={<div className={styles.persistence}>
+  return <WorkspaceEditor preview={preview} {...local} accountSync={local.dirty ? "pending" : "synced"} execution={{ workspaceId: account.id, revisionId: local.base, blocked: local.dirty || local.busy || Boolean(local.conflict) }} persistence={<div className={styles.persistence}>
     <div className={styles.persistenceActions}>
       <button className={styles.primary} disabled={local.busy || !local.dirty || Boolean(local.conflict)} onClick={local.save}>{local.busy ? "Saving…" : "Save workspace to account"}</button>
       <Link href="/progress">My workspaces</Link>
@@ -129,7 +130,10 @@ function AccountEditor({ preview, account }: { preview: Preview; account: Accoun
   </div>} />;
 }
 
-function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceActions, accountSync }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode; practiceActions?: React.ReactNode; accountSync?: "pending" | "synced" }) {
+type ExecutionContext = { workspaceId: string; revisionId: string; blocked: boolean };
+type LiveRun = { id: string; revisionId: string; action: "check" | "test"; snapshot: Record<string, string>; status: string; reason: string | null; cancelRequested: boolean; output: string; diagnostics: RunDiagnostic[]; error: string };
+
+function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceActions, accountSync, execution }: { preview: Preview; draft: Draft; update: (apply: (previous: Draft) => Draft) => void; saved: boolean; persistence: React.ReactNode; practiceActions?: React.ReactNode; accountSync?: "pending" | "synced"; execution?: ExecutionContext }) {
   const { challenge } = preview;
   useEffect(() => {
     if (saved) return;
@@ -150,6 +154,15 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
   const [filePath, setFilePath] = useState(first.path);
   const [sample, setSample] = useState<Sample | null>(null);
   const [original, setOriginal] = useState(false);
+  const [fromRun, setFromRun] = useState(false);
+  const [liveRun, setLiveRun] = useState<LiveRun | null>(null);
+  const [runError, setRunError] = useState("");
+  const [recoveryState, setRecoveryState] = useState<"ready" | "checking" | "failed">(execution && challenge.executionAvailable ? "checking" : "ready");
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const submittingRef = useRef(false);
+  const requestKey = useRef<{ signature: string; key: string } | null>(null);
   const [panel, setPanel] = useState<Panel>("Code");
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("Problems");
   const [briefTab, setBriefTab] = useState<"Brief" | "Hints">("Brief");
@@ -163,16 +176,118 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
   const hintCount = Math.min(draft.hintsRevealed, preview.hints.length);
   const hasRecordings = Boolean(preview.sample || Object.keys(preview.samples ?? {}).length);
 
-  const file = files.find((entry) => entry.path === filePath) ?? first;
+  const file = files.find((entry) => entry.path === filePath) ??
+    (fromRun && liveRun && Object.hasOwn(liveRun.snapshot, filePath)
+      ? { path: filePath, content: liveRun.snapshot[filePath], editable: false } : first);
   const changed = files.some((entry) =>
     entry.editable && Object.hasOwn(draft.files, entry.path)
       && (learnerTestPath.test(entry.path) || draft.files[entry.path] !== entry.content));
-  const text = !original && file.editable ? draft.files[file.path] ?? file.content : file.content;
-  const diagnosticCount = sample?.diagnostics.length ?? 0;
+  const text = !original && file.editable
+    ? draft.files[file.path] ?? file.content
+    : fromRun ? liveRun?.snapshot[file.path] ?? file.content : file.content;
+  const diagnosticCount = sample?.diagnostics.length ?? liveRun?.diagnostics.length ?? 0;
+  const runActive = Boolean(liveRun && liveRun.status !== "terminal");
+  const pollingId = liveRun?.status === "pending" || liveRun?.status === "queued" || liveRun?.status === "leased" || liveRun?.status === "running" || liveRun?.status === "loading_output" ? liveRun.id : null;
+
+  useEffect(() => {
+    if (!execution?.workspaceId || !challenge.executionAvailable) return;
+    const controller = new AbortController();
+    api(`/api/workspaces/${encodeURIComponent(execution.workspaceId)}/active-run`, "GET", undefined, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.run !== null) {
+          const run = result.run;
+          const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          if (!run || typeof run !== "object" || !idPattern.test(run.id) || !idPattern.test(run.revisionId) ||
+              run.challengeId !== challenge.id || run.version !== preview.version ||
+              (run.action !== "check" && run.action !== "test") ||
+              !["queued", "leased", "running", "terminal"].includes(run.status) ||
+              !run.files || typeof run.files !== "object" || Array.isArray(run.files)) throw new Error("Invalid recovery response");
+          const editable = new Set(preview.files.filter((file) => file.editable).map((file) => file.path));
+          const overlay = Object.entries(run.files) as [string, unknown][];
+          if (overlay.length > 128 || overlay.some(([path, value]) => typeof value !== "string" || (!editable.has(path) && !learnerTestPath.test(path)))) throw new Error("Invalid recovery response");
+          const snapshot = Object.fromEntries(preview.files.map((file) => [file.path, file.content]));
+          for (const [path, value] of overlay) snapshot[path] = value as string;
+          setSample(null);
+          setLiveRun({ id: run.id, revisionId: run.revisionId, action: run.action, snapshot, status: "pending", reason: null, cancelRequested: false, output: "", diagnostics: [], error: "" });
+        }
+        setRecoveryState("ready");
+      })
+      .catch(() => { if (!controller.signal.aborted) setRecoveryState("failed"); });
+    return () => controller.abort();
+  }, [execution?.workspaceId, challenge.executionAvailable, challenge.id, preview.version, preview.files, recoveryAttempt]);
+
+  useEffect(() => {
+    if (!runActive) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [runActive]);
+
+  useEffect(() => {
+    if (!pollingId) return;
+    const runId = pollingId;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cursor = 0;
+    let stdout = "";
+    let stderr = "";
+    let cancelled = false;
+    async function poll() {
+      try {
+        const result = await api(`/api/runs/${encodeURIComponent(runId)}?after=${cursor}`, "GET", undefined, controller.signal);
+        if (!result.run || !Array.isArray(result.events) || !Number.isSafeInteger(result.nextCursor) || result.nextCursor < cursor || typeof result.hasMore !== "boolean" || !["queued", "leased", "running", "terminal"].includes(result.run.status)) throw new Error("Invalid run response.");
+        for (const event of result.events) {
+          if (!Number.isSafeInteger(event.seq) || event.seq <= cursor || !event.payload || typeof event.payload !== "object") throw new Error("Invalid run response.");
+          cursor = event.seq;
+          if (event.kind === "stdout" && typeof event.payload.text === "string") stdout += event.payload.text;
+          if (event.kind === "stderr" && typeof event.payload.text === "string") stderr += event.payload.text;
+          if (stdout.length + stderr.length > 300_000) throw new Error("Run output exceeded the display limit.");
+        }
+        if (result.nextCursor !== cursor || (result.hasMore && result.events.length === 0)) throw new Error("Invalid run response.");
+        if (cancelled) return;
+        setLiveRun((old) => old?.id === pollingId ? { ...old, status: result.run.status === "terminal" && result.hasMore ? "loading_output" : result.run.status, reason: typeof result.run.terminalReason === "string" ? result.run.terminalReason : null, cancelRequested: old.cancelRequested || result.run.cancelRequested === true, output: stdout + (stderr ? `\n${stderr}` : ""), diagnostics: parseCargoDiagnostics(stdout, old.snapshot) } : old);
+        if (result.run.status !== "terminal" || result.hasMore) timer = setTimeout(poll, result.hasMore ? 50 : 1000);
+      } catch (error) {
+        if (!cancelled) setLiveRun((old) => old?.id === pollingId ? { ...old, status: "unavailable", error: error instanceof Error && error.message === "Run output exceeded the display limit." ? error.message : "Unable to retrieve run results. Your saved workspace is unchanged." } : old);
+      }
+    }
+    void poll();
+    return () => { cancelled = true; controller.abort(); if (timer) clearTimeout(timer); };
+  }, [pollingId]);
+
+  async function startRun(action: "check" | "test") {
+    if (!execution || execution.blocked || !challenge.executionAvailable || recoveryState !== "ready" || submittingRef.current || runActive) return;
+    submittingRef.current = true; setSubmitting(true); setRunError("");
+    const signature = `${execution.workspaceId}:${execution.revisionId}:${action}`;
+    if (requestKey.current?.signature !== signature) requestKey.current = { signature, key: crypto.randomUUID() };
+    const snapshot = Object.fromEntries(files.map((entry) => [entry.path, entry.editable ? draft.files[entry.path] ?? entry.content : entry.content]));
+    try {
+      const result = await api("/api/runs", "POST", { workspaceId: execution.workspaceId, revisionId: execution.revisionId, action, requestKey: requestKey.current.key });
+      if (typeof result.runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result.runId)) throw new Error("Invalid run response.");
+      setSample(null); setOriginal(false); setFromRun(false); setConsoleTab("Problems"); setPanel("Output");
+      setLiveRun({ id: result.runId, revisionId: execution.revisionId, action, snapshot, status: "pending", reason: null, cancelRequested: false, output: "", diagnostics: [], error: "" });
+      requestKey.current = null;
+    } catch (error) { setRunError(error instanceof Error && error.message !== "Invalid run response." ? error.message : "Unable to confirm the run request. Your saved workspace is unchanged."); }
+    finally { submittingRef.current = false; setSubmitting(false); }
+  }
+
+  async function cancelRun() {
+    if (!liveRun || !runActive || liveRun.status === "loading_output" || cancelling) return;
+    setCancelling(true);
+    try {
+      const result = await api(`/api/runs/${encodeURIComponent(liveRun.id)}/cancel`, "POST", {});
+      if (result.ok !== true) throw new Error("Invalid cancellation response.");
+      setLiveRun((old) => old?.id === liveRun.id ? { ...old, cancelRequested: true } : old);
+    } catch {
+      setRunError("Unable to request cancellation. Check the run status and try again.");
+    } finally { setCancelling(false); }
+  }
 
   function openFile(entry: WorkspaceFile) {
     setFilePath(entry.path);
     setOriginal(false);
+    setFromRun(false);
     setJump(null);
   }
 
@@ -208,11 +323,12 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
     setPanel("Output");
   }
 
-  function openDiagnostic(diagnostic: Sample["diagnostics"][number]) {
+  function openDiagnostic(diagnostic: Sample["diagnostics"][number] | RunDiagnostic, fromLiveRun = false) {
     const entry = files.find(({ path }) => path === diagnostic.path);
     if (!entry) return;
     setFilePath(entry.path);
     setOriginal(true);
+    setFromRun(fromLiveRun);
     setJump({ ...diagnostic });
     setPanel("Code");
   }
@@ -272,6 +388,22 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
             <p>From a checkout of RustHunt, apply your edits to the challenge files, then run:</p>
             <pre tabIndex={0}>{`cargo run --locked -p rustforge -- check ${challenge.id}\ncargo run --locked -p rustforge -- test ${challenge.id}`}</pre>
           </details>
+          {execution && <div className={styles.liveActions}>
+            <div className={styles.runActions} aria-label="Check saved code">
+              <button type="button" className={styles.primary} disabled={!challenge.executionAvailable || execution.blocked || submitting || runActive || recoveryState !== "ready"}
+                onClick={() => void startRun("check")}>{submitting ? "Starting…" : "Check saved code"}</button>
+              <button type="button" className={styles.utility} disabled={!challenge.executionAvailable || execution.blocked || submitting || runActive || recoveryState !== "ready"}
+                onClick={() => void startRun("test")}>Test saved code</button>
+              {runActive && liveRun?.status !== "loading_output" && <button type="button" className={styles.utility} disabled={cancelling || liveRun?.cancelRequested}
+                onClick={() => void cancelRun()}>{cancelling ? "Cancelling…" : liveRun?.cancelRequested ? "Cancellation requested" : "Cancel run"}</button>}
+            </div>
+            {!challenge.executionAvailable
+              ? <small>Code execution is unavailable for this challenge.</small>
+              : <small>Runs the saved revision, not unsaved edits. {execution.blocked ? "Save and resolve conflicts first." : ""}</small>}
+            {recoveryState === "checking" && <small role="status">Checking for an existing run…</small>}
+            {recoveryState === "failed" && <p role="alert">Unable to check for an existing run. <button type="button" className={styles.utility} onClick={() => { setRecoveryState("checking"); setRecoveryAttempt((attempt) => attempt + 1); }}>Try again</button></p>}
+            {runError && <p role="alert">{runError}</p>}
+          </div>}
         </div>
       </div>
       <nav className={styles.mobileNav} aria-label="Workspace panels">
@@ -403,11 +535,23 @@ function WorkspaceEditor({ preview, draft, update, saved, persistence, practiceA
               ))}
             </nav>
             <span role="status" className={styles.outcome}>
-              {sample ? `${actions[sample.action]} starter · ${resultLabel(sample.status)}` : "No recording open"}
+              {sample ? `${actions[sample.action]} starter · ${resultLabel(sample.status)}` : liveRun ? `${actions[liveRun.action]} · ${liveRun.status === "terminal" ? resultLabel(liveRun.reason ?? "failed") : resultLabel(liveRun.status)}` : "No recording open"}
             </span>
           </header>
           <div className={styles.consoleBody}>
-            {!sample ? <div className={styles.empty}>
+            {sample && <p className={styles.recordingNotice} role="note">
+              <strong>Recorded starter result — not a check of your code.</strong>{" "}
+              {changed ? "You have edited this workspace; this result will not change when you fix the code. " : "This result was captured before any edits. "}
+              Browser execution is not available yet. Run <code>cargo check</code> or <code>cargo test</code> locally to verify changes.
+            </p>}
+            {!sample && liveRun ? <div>
+              <p>Saved revision <code>{liveRun.revisionId}</code>{execution && execution.revisionId !== liveRun.revisionId ? " · an older revision" : ""}.</p>
+              {liveRun.error && <p role="alert">{liveRun.error} <button type="button" className={styles.utility} onClick={() => setLiveRun((old) => old ? { ...old, status: "pending", error: "" } : old)}>Retry results</button></p>}
+              {liveRun.diagnostics.length > 0 && <ul className={styles.problems}>{liveRun.diagnostics.map((diagnostic, index) => <li key={index}><button type="button" onClick={() => openDiagnostic(diagnostic, true)}><span className={styles.diagnosticCode}>{diagnostic.code ?? diagnostic.severity}</span><span>{diagnostic.message}</span><code>{diagnostic.path}:{diagnostic.line}:{diagnostic.column}</code></button></li>)}</ul>}
+              {liveRun.output && <><h3 className={styles.outputHeading}>Run output</h3><pre className={styles.output} tabIndex={0}>{liveRun.output}</pre></>}
+              {liveRun.status !== "terminal" && !liveRun.error && <p role="status">Waiting for run results…</p>}
+              {liveRun.status === "terminal" && !liveRun.output && !liveRun.diagnostics.length && <p>No output was returned.</p>}
+            </div> : !sample ? <div className={styles.empty}>
               <strong>{hasRecordings ? "Inspect the starter’s behavior." : "No recorded results."}</strong>
               <p>{preview.sample ? `Choose ${actions[preview.sample.action]} starter to open the recorded Cargo output.` : "Browser execution is not available for this challenge yet."}</p>
             </div> : consoleTab === "Problems" ? (

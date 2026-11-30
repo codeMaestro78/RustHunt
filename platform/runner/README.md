@@ -179,3 +179,30 @@ Before admitting learners, independently qualify the actual host and image:
 network and metadata denial, filesystem and credential separation, hostile
 build scripts/proc macros, quotas, timeouts, output flooding, teardown, daemon
 failure and restart/orphan handling. The smoke test is not an isolation audit.
+
+## Admission foundation (not enabled)
+
+`006_run_admission.sql` adds an ungranted `job_admit` function for the two pinned
+releases. It serializes admissions, checks workspace ownership and the current
+saved revision, accepts only `check` or `test`, allows one nonterminal run per
+account, four globally, and 20 new runs per account per hour. Idempotent retries
+return the existing run. Its ungranted `job_recover` function returns an
+owner-scoped latest run and its immutable revision overlay; the UI must
+reconstruct it from the matching pinned challenge version. Nonterminal expired
+jobs still consume capacity until an operator proves cleanup. The limits are
+conservative initial values, not measured production capacity.
+
+The opt-in `npm run db:migrate -- --staging-runs` setup installs this migration
+in the staging ledger and grants status, events, cancellation and recovery.
+Admission is ungranted. Before use, integrate its migration ordering and ledger,
+ensure the trusted application has no direct or inherited access to
+`job_enqueue` or the runs tables, audit every other grantee, and add worker
+health-aware admission. The function accepts an owner ID from its caller; only a
+service that verified that identity may receive execution rights. The web route
+remains unconditionally unavailable and the runner safety gate remains in force.
+This function alone cannot establish host isolation or recovery.
+
+`cargo test --manifest-path platform/runner/Cargo.toml --test admission -- --ignored`
+requires `RUSTFORGE_TEST_DATABASE_URL` pointing to a **fresh disposable**
+PostgreSQL cluster. It creates the private schema and must never target
+production.
