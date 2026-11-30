@@ -158,3 +158,8 @@
     font-size: max(16px, 1em);
   }
 }
+
+.recordingNotice { margin: 0 0 1rem; padding: .7rem .8rem; border-left: 3px solid #f1b37f; background: #28364a; color: #e7edf7; line-height: 1.5; }
+.recordingNotice strong { color: #fff; }
+.liveActions { display: grid; gap: .35rem; }
+.liveActions [role=alert] { color: #7b2d1e; }

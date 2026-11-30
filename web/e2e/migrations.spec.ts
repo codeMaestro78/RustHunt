@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
@@ -8,9 +7,9 @@ import { Client } from "pg";
 const database = process.env.RUSTFORGE_TEST_MIGRATION_DATABASE_URL;
 const appPassword = randomBytes(32).toString("hex");
 
-function runMigration(url: string) {
+function runMigration(url: string, ...args: string[]) {
   return new Promise<{ code: number | null; output: string }>((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [resolve("scripts/migrate.mjs")], {
+    const child = spawn(process.execPath, [resolve("scripts/migrate.mjs"), ...args], {
       cwd: process.cwd(),
       env: { ...process.env, RUSTFORGE_MIGRATION_DATABASE_URL: url, RUSTFORGE_APP_DB_PASSWORD: appPassword },
     });
@@ -122,7 +121,10 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
         SELECT id, workspace_id, frozen_revision_id, now(), 'submitted' FROM rustforge_private.interviews;
       COMMIT;`);
     expect((await admin.query("SELECT rustforge_private.prune_practice_revisions() AS count")).rows[0].count).toBe(4);
-    await admin.query(await readFile(resolve("../platform/db/migrations/003_runs.sql"), "utf8"));
+    for (let i = 0; i < 2; i++) {
+      const upgrade = await runMigration(database!, "--staging-runs");
+      expect(upgrade.code, upgrade.output).toBe(0);
+    }
     await admin.query(`INSERT INTO rustforge_private.runs (owner_id, request_key, workspace_id, revision_id, challenge_id, version, action)
       SELECT owner_id, 'retention-fixture', workspace_id, revision_id, 'retention', repeat('a',64), 'check'
       FROM retention_fixture WHERE kind = 'practice' AND n = 2`);
@@ -136,5 +138,14 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
       { kind: "interview", revisions: Array.from({ length: 15 }, (_, n) => n + 1) },
       { kind: "practice", revisions: [1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
     ]);
+
+    const staging = new Client({ connectionString: appUrl.toString() });
+    await staging.connect();
+    try {
+      const id = "00000000-0000-0000-0000-000000000001";
+      await expect(staging.query("SELECT * FROM rustforge_private.job_recover($1, $1)", [id])).resolves.toMatchObject({ rows: [] });
+      await expect(staging.query("SELECT * FROM rustforge_private.job_admit($1,$1,$1,$1,'check')", [id])).rejects.toMatchObject({ code: "42501" });
+      await expect(staging.query("SELECT * FROM rustforge_private.job_claim(30)")).rejects.toMatchObject({ code: "42501" });
+    } finally { await staging.end(); }
   } finally { await admin.end(); }
 });

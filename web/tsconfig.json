@@ -39,7 +39,11 @@
     "test-results/persistence-next/types/**/*.ts",
     "test-results/persistence-next/dev/types/**/*.ts",
     "test-results/interview-next/types/**/*.ts",
-    "test-results/interview-next/dev/types/**/*.ts"
+    "test-results/interview-next/dev/types/**/*.ts",
+    "test-results/runs-next/types/**/*.ts",
+    "test-results/runs-next/dev/types/**/*.ts",
+    "test-results/run-ui-next/types/**/*.ts",
+    "test-results/run-ui-next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

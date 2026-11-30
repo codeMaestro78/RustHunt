@@ -329,3 +329,15 @@ test("new advanced investigations expose their reviewed multi-file workspaces", 
     await expectNoHorizontalOverflow(page);
   }
 });
+
+test("recorded output clearly says it does not check edited code", async ({ page }) => {
+  await page.setViewportSize(mobile);
+  await page.goto(warehouse);
+  const editor = page.getByRole("textbox", { name: "Source editor, src/lib.rs" });
+  await editor.fill("pub fn fixed() {}\n");
+  await page.getByRole("button", { name: "Check starter", exact: true }).click();
+  const note = page.getByRole("note").filter({ hasText: "Recorded starter result" });
+  await expect(note).toContainText("not a check of your code");
+  await expect(note).toContainText("this result will not change when you fix the code");
+  await expect(note).toContainText("cargo test");
+});

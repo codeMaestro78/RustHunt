@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const migrationFiles = ["001_workspaces.sql", "002_interviews.sql", "005_workspace_notes.sql", "008_practice_write_limits.sql", "009_revision_retention.sql"];
+// Append after the existing ledger prefix, including databases already on 005.
+const runnerMigrations = ["003_runs.sql", "004_runs_fail_closed.sql", "006_run_admission.sql", "007_staging_worker_recovery.sql"];
 const migrationRoot = new URL("../../platform/db/migrations/", import.meta.url);
 const appRole = "rustforge_app";
 
@@ -33,8 +35,8 @@ function connectionString(value) {
   return value;
 }
 
-async function loadMigrations() {
-  return Promise.all(migrationFiles.map(async (name) => {
+async function loadMigrations(files) {
+  return Promise.all(files.map(async (name) => {
     const sql = await readFile(fileURLToPath(new URL(name, migrationRoot)), "utf8");
     const match = /^BEGIN;\s*([\s\S]*?)\s*COMMIT;\s*$/.exec(sql);
     if (!match) throw new SetupError(`Invalid transaction wrapper in ${name}.`);
@@ -43,10 +45,14 @@ async function loadMigrations() {
 }
 
 async function migrate() {
+  const args = process.argv.slice(2);
+  const staging = args.length === 1 && args[0] === "--staging-runs";
+  if (args.length && !staging) throw new SetupError("Usage: db:migrate [--staging-runs]");
   const url = connectionString(process.env.RUSTFORGE_MIGRATION_DATABASE_URL);
   const password = process.env.RUSTFORGE_APP_DB_PASSWORD;
   const passwordVerifier = verifier(password);
-  const migrations = await loadMigrations();
+  const files = staging ? [...migrationFiles, ...runnerMigrations] : migrationFiles;
+  const migrations = await loadMigrations(files);
   const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10000 });
   let inTransaction = false;
   try {
@@ -70,7 +76,10 @@ async function migrate() {
       )`);
       await client.query("REVOKE ALL ON rustforge_private.schema_migrations FROM PUBLIC");
     }
-    const applied = await client.query("SELECT name, checksum FROM rustforge_private.schema_migrations ORDER BY name");
+    const applied = await client.query(
+      "SELECT name, checksum FROM rustforge_private.schema_migrations ORDER BY array_position($1::text[], name) NULLS LAST",
+      [files],
+    );
     for (const [index, row] of applied.rows.entries()) {
       if (!migrations[index] || row.name !== migrations[index].name || row.checksum !== migrations[index].checksum) {
         throw new SetupError("Migration history is unknown or has changed; refusing to continue.");
@@ -100,9 +109,24 @@ async function migrate() {
       }
     }
     await client.query("GRANT EXECUTE ON FUNCTION rustforge_private.take_otp_slot(text) TO rustforge_app");
+    if (staging) {
+      await client.query(`GRANT EXECUTE ON FUNCTION
+        rustforge_private.job_get(uuid, uuid),
+        rustforge_private.job_events(uuid, uuid, bigint),
+        rustforge_private.job_cancel(uuid, uuid),
+        rustforge_private.job_recover(uuid, uuid)
+        TO rustforge_app`);
+      const admission = await client.query(`SELECT
+        has_function_privilege('rustforge_app', 'rustforge_private.job_admit(uuid,uuid,uuid,uuid,text)', 'EXECUTE')
+        OR has_function_privilege('rustforge_app', 'rustforge_private.job_enqueue(uuid,text,uuid,uuid,text)', 'EXECUTE')
+        OR has_function_privilege('rustforge_app', 'rustforge_private.job_claim(integer)', 'EXECUTE')
+        OR has_table_privilege('rustforge_app', 'rustforge_private.runs', 'INSERT') AS allowed`);
+      if (admission.rows[0].allowed) throw new SetupError("The app role has unexpected runner privileges.");
+    }
     await client.query("COMMIT");
     inTransaction = false;
-    console.log("Practice database is up to date. Runner admission remains disabled.");
+    console.log(staging ? "Staging run status and cancellation are configured. Runner admission remains disabled."
+      : "Practice database is up to date. Runner admission remains disabled.");
     if (!fresh) console.log("Existing application role password was not changed.");
   } catch (error) {
     if (inTransaction) {
