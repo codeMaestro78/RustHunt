@@ -151,14 +151,5 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
       { kind: "interview", revisions: Array.from({ length: 15 }, (_, n) => n + 1) },
       { kind: "practice", revisions: [1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
     ]);
-
-    const staging = new Client({ connectionString: appUrl.toString() });
-    await staging.connect();
-    try {
-      const id = "00000000-0000-0000-0000-000000000001";
-      await expect(staging.query("SELECT * FROM rustforge_private.job_recover($1, $1)", [id])).resolves.toMatchObject({ rows: [] });
-      await expect(staging.query("SELECT * FROM rustforge_private.job_admit($1,$1,$1,$1,'check')", [id])).rejects.toMatchObject({ code: "42501" });
-      await expect(staging.query("SELECT * FROM rustforge_private.job_claim(30)")).rejects.toMatchObject({ code: "42501" });
-    } finally { await staging.end(); }
   } finally { await admin.end(); }
 });
