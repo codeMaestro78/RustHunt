@@ -26,6 +26,7 @@ const safeServiceMessages = new Set([
   "Workspace could not be created.",
   "Evaluation admission is unavailable; interview was not started.",
   "Service unavailable.",
+  "Code execution is not available yet. Your workspace is unchanged.",
 ]);
 
 export async function api(url: string, method = "GET", body?: unknown, signal?: AbortSignal) {

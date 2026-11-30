@@ -27,6 +27,13 @@ it to the browser, or retain it on the application host. Remove the private
 migration environment file after setup using your normal secret-management
 practice. Both `.env` files are ignored by Git.
 
+For an isolated staging database, run `npm run db:migrate -- --staging-runs`
+from `web/` using staging credentials. This extends the existing workspace
+ledger with 003, 004 and 006 and grants the web role only run status, event
+history, recovery and cancellation. Reuse the same flag for staging reruns.
+The web role cannot admit or claim jobs. This setup does not provision a worker
+login or enable learner execution.
+
 For local development with a Supabase session-pooler URL, run
 `npm run db:prepare-local` from `web/` after migration. It verifies the
 restricted role and creates `web/.env.local` without overwriting an existing

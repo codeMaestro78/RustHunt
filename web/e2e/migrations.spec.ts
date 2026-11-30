@@ -8,9 +8,9 @@ import { Client } from "pg";
 const database = process.env.RUSTFORGE_TEST_MIGRATION_DATABASE_URL;
 const appPassword = randomBytes(32).toString("hex");
 
-function runMigration(url: string) {
+function runMigration(url: string, ...args: string[]) {
   return new Promise<{ code: number | null; output: string }>((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [resolve("scripts/migrate.mjs")], {
+    const child = spawn(process.execPath, [resolve("scripts/migrate.mjs"), ...args], {
       cwd: process.cwd(),
       env: { ...process.env, RUSTFORGE_MIGRATION_DATABASE_URL: url, RUSTFORGE_APP_DB_PASSWORD: appPassword },
     });
@@ -98,6 +98,19 @@ test("migrations are atomic, idempotent and create a restricted login", async ()
       await admin.query("UPDATE rustforge_private.schema_migrations SET checksum = $1 WHERE name = $2",
         [ledger.rows[0].checksum, ledger.rows[0].name]);
     }
+
+    for (let i = 0; i < 2; i++) {
+      const upgrade = await runMigration(database!, "--staging-runs");
+      expect(upgrade.code, upgrade.output).toBe(0);
+    }
+    const staging = new Client({ connectionString: appUrl.toString() });
+    await staging.connect();
+    try {
+      const id = "00000000-0000-0000-0000-000000000001";
+      await expect(staging.query("SELECT * FROM rustforge_private.job_recover($1, $1)", [id])).resolves.toMatchObject({ rows: [] });
+      await expect(staging.query("SELECT * FROM rustforge_private.job_admit($1,$1,$1,$1,'check')", [id])).rejects.toMatchObject({ code: "42501" });
+      await expect(staging.query("SELECT * FROM rustforge_private.job_claim(30)")).rejects.toMatchObject({ code: "42501" });
+    } finally { await staging.end(); }
 
     await admin.query(`
       BEGIN;

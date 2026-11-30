@@ -93,7 +93,7 @@ export default function CodeEditor(props: Props) {
       });
       listener = editor.current.onDidChangeModelContent(() => {
         if (!syncing.current) {
-          const value = editor.current?.getModel()?.getValue();
+          const value = editor.current?.getModel()?.getValue(undefined, true);
           if (value !== undefined) callback.current(value);
         }
       });
@@ -140,13 +140,20 @@ export default function CodeEditor(props: Props) {
         const savedPosition = positions.current.get(key);
         if (savedPosition) instance.restoreViewState(savedPosition);
       }
-      if (model.getValue() !== props.text) model.setValue(props.text);
+      if (model.getValue(undefined, true) !== props.text) model.setValue(props.text);
       instance.updateOptions({ readOnly: props.readOnly, ariaLabel: `Source editor, ${props.path}` });
       if (fallbackSelection.current) {
         const { start, end } = fallbackSelection.current;
         fallbackSelection.current = null;
-        const from = model.getPositionAt(start);
-        const to = model.getPositionAt(end);
+        // The textarea normalizes newlines, and Monaco keeps a BOM outside its model text.
+        const viewText = props.text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+        const bomOffset = props.text.startsWith("\uFEFF") ? 1 : 0;
+        const toPosition = (offset: number) => {
+          const lines = viewText.slice(0, Math.max(0, offset - bomOffset)).split("\n");
+          return { lineNumber: lines.length, column: lines[lines.length - 1].length + 1 };
+        };
+        const from = toPosition(start);
+        const to = toPosition(end);
         instance.setSelection(new monaco.Range(from.lineNumber, from.column, to.lineNumber, to.column));
         instance.focus();
       }
@@ -159,7 +166,9 @@ export default function CodeEditor(props: Props) {
     if (!props.jump) return;
     const { line, column, endLine, endColumn } = props.jump;
     if (desktop && editor.current && library.current) {
-      editor.current.setSelection(new library.current.Range(line, column, endLine, endColumn));
+      const hasBom = props.text.startsWith("\uFEFF");
+      const modelColumn = (row: number, col: number) => hasBom && row === 1 ? Math.max(1, col - 1) : col;
+      editor.current.setSelection(new library.current.Range(line, modelColumn(line, column), endLine, modelColumn(endLine, endColumn)));
       editor.current.revealLineInCenter(line);
       editor.current.focus();
     } else if (fallback.current) {
@@ -171,7 +180,7 @@ export default function CodeEditor(props: Props) {
       field.setSelectionRange(offset(line, column), offset(endLine, endColumn));
       field.scrollTop = (line - 1) * 23;
     }
-  }, [desktop, props.jump, status]);
+  }, [desktop, props.jump, props.text, status]);
 
   const useFallback = !desktop || status !== "ready";
 
